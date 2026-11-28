@@ -108,8 +108,8 @@
        glow at the top-right — the tint value is set per state by TaskRow and
        stays in a bright cool family (the warm grey Morandi wash read dirty) */
     linear-gradient(to top right, #eef2f8 0%, color-mix(in srgb, var(--card-tint) 12%, #fafcfe) 100%);
-  --border-card: #e7e7e7;
-  --border-card-hover: #d9d9d9;
+  --border-card: #e0e0ee;
+  --border-card-hover: #d2d2e4;
   /* ---------- minimal focus card (PomodoroFocus) ---------- */
   --focus-grad: linear-gradient(140deg, #ffffff 0%, #fff5f3 58%, #ffe4e0 100%);
   --focus-grad-break: linear-gradient(140deg, #ffffff 0%, #f0faf3 58%, #dcf3e4 100%);
