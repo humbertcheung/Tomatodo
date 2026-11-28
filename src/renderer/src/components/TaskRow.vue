@@ -26,27 +26,27 @@ const dueInfo = computed(() => {
   return { label: fmtDue(props.task.due_date), kind }
 })
 
-// each card carries its own Morandi tone so the list reads as varied rather
-// than a wall of identical blue — muted, greyed hues only (never saturated
-// reds), per the light-mode card design
-const MORANDI = {
-  default: '#a2a8b8',     // 灰蓝
-  important: '#9c8aa5',   // 灰紫
-  overdue: '#a89f91',     // 灰褐
-  today: '#b5a48c',       // 灰杏
-  tomorrow: '#a8b59a',    // 灰绿
-  myday: '#9fa8b5',       // 灰蓝紫
-  reminder: '#a3b3a8'     // 灰青
+// each card carries its own light COOL tone so the list reads as varied
+// rather than a wall of identical blue — bright, airy hues only (the warm
+// grey Morandi wash read dirty/black on the light theme)
+const COOL = {
+  default: '#a9bdd1',     // 亮灰蓝
+  important: '#b0a4c9',   // 亮灰紫
+  overdue: '#adb9c4',     // 冷灰
+  today: '#9fc3d8',       // 雾蓝
+  tomorrow: '#a3c3b0',    // 灰绿
+  myday: '#a8b4d8',       // 蓝紫
+  reminder: '#9dc3bc'     // 青绿
 }
 const tintStyle = computed(() => {
   const t = props.task
-  let color = MORANDI.default
-  if (t.importance === 'important') color = MORANDI.important
-  else if (dueInfo.value?.kind === 'overdue') color = MORANDI.overdue
-  else if (dueInfo.value?.kind === 'today') color = MORANDI.today
-  else if (dueInfo.value?.kind === 'tomorrow') color = MORANDI.tomorrow
-  else if (t.my_day_date) color = MORANDI.myday
-  else if (t.reminder_date) color = MORANDI.reminder
+  let color = COOL.default
+  if (t.importance === 'important') color = COOL.important
+  else if (dueInfo.value?.kind === 'overdue') color = COOL.overdue
+  else if (dueInfo.value?.kind === 'today') color = COOL.today
+  else if (dueInfo.value?.kind === 'tomorrow') color = COOL.tomorrow
+  else if (t.my_day_date) color = COOL.myday
+  else if (t.reminder_date) color = COOL.reminder
   return { '--card-tint': color }
 })
 
@@ -186,7 +186,7 @@ function fmtDue(ymd) {
   left: -34px; top: -46px;
   width: 130px; height: 130px;
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--card-tint) 26%, transparent) 0%, transparent 68%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--card-tint) 18%, transparent) 0%, transparent 68%);
   pointer-events: none;
   z-index: 0;
 }

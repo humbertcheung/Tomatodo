@@ -78,6 +78,12 @@ const repaired = repairMangledRtf(mangled)
 check('mangled RTF is repaired', !!repaired)
 check('repaired text is readable', htmlToText(repaired).includes('一、左侧导航'),
   JSON.stringify(htmlToText(repaired)))
+check('htmlToText keeps <br> line breaks', htmlToText('<p>185号<br>默认用户名： root</p>') === '185号\n默认用户名： root',
+  JSON.stringify(htmlToText('<p>185号<br>默认用户名： root</p>')))
+check('htmlToText keeps block line breaks', htmlToText('<div>a</div><div>b</div><div>c</div>') === 'a\nb\nc',
+  JSON.stringify(htmlToText('<div>a</div><div>b</div><div>c</div>')))
+check('htmlToText still strips inline tags', htmlToText('<b>粗</b>体') === '粗体',
+  JSON.stringify(htmlToText('<b>粗</b>体')))
 check('repair leaves clean content alone', repairMangledRtf('<p>hello</p>') === null)
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed')

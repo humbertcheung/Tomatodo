@@ -919,6 +919,97 @@ function createMainWindow() {
             await new Promise((r) => setTimeout(r, 300))
             r8.dock.visibleAfterShow = app.dock.isVisible()
 
+            // h) round-9: copy keeps line breaks; note selection styles
+            r8.copy = await mainWindow.webContents.executeJavaScript(`(async () => {
+              const sleep = (ms) => new Promise(r => setTimeout(r, ms))
+              // note cards and the sticky popup need the note list → note mode
+              window.__todoDebug.switchMode('note')
+              await sleep(800)
+              const n = await window.api.notes.create({ title: '复制换行验证', content: '', color: 'green' })
+              await window.api.notes.update(n.id, { content: '<p>185号<br>默认用户名： root<br>登录密码： abc</p>' })
+              // legacy flat preview (pre-fix rows look like this)
+              await window.api.notes.update(n.id, { preview: '185号 默认用户名： root 登录密码： abc' })
+              window.__todoDebug.state.notes = await window.api.notes.list({})
+              // open the sticky popup and press ITS copy button — the real path
+              window.__todoDebug.state.notePopupId = n.id
+              await sleep(700)
+              const btn = document.querySelector('.sp-copy')
+              btn?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+              const ok = !!btn
+              await sleep(300)
+              const toastShown = document.body.innerText.includes('便签已复制到剪贴板')
+              const toastText = document.querySelector('.toast-wrap')?.innerText || ''
+              // close the popup so it does not overlay the card list
+              window.__todoDebug.state.notePopupId = null
+              await sleep(300)
+              // the selected card styles — note cards render in NOTE mode
+              window.__todoDebug.switchMode('note')
+              await sleep(900)
+              window.__todoDebug.state.notes = await window.api.notes.list({})
+              window.__todoDebug.state.selectedNoteId = n.id
+              await sleep(700)
+              try {
+                const simg = await mainWindow.webContents.capturePage()
+                fs.writeFileSync(path.join(shotDir, 'note-selected.png'), simg.toPNG())
+              } catch { /* cosmetic */ }
+              const card = document.querySelector('.note-card.selected')
+              const o = {
+                copyOk: ok,
+                toastShown,
+                toastText: toastText.slice(0, 40),
+                selectedFound: !!card
+              }
+              if (card) {
+                const cs = getComputedStyle(card)
+                o.selectedShadow = cs.boxShadow.includes('63, 109, 246')
+                const before = getComputedStyle(card, '::before')
+                o.zebra = (before.backgroundImage || '').includes('repeating-linear-gradient')
+                o.zebraRegion = (before.height === '12px' && before.top === '0px')
+              }
+              window.__todoDebug.state.selectedNoteId = null
+              return JSON.stringify(o)
+            })()`, true)
+            r8.copy = JSON.parse(r8.copy)
+            // the copied TEXT must carry \n — read the clipboard in main
+            const { clipboard } = require('electron')
+            r8.copyTextHasNewlines = clipboard.readText().includes('\n')
+            r8.copyText = clipboard.readText().slice(0, 60)
+
+            // i) the derivation toast carries a working 停止重复 action
+            r8.stopRepeat = await mainWindow.webContents.executeJavaScript(`(async () => {
+              const sleep = (ms) => new Promise(r => setTimeout(r, ms))
+              window.__todoDebug.switchMode('todo')
+              await sleep(700)
+              const rec = JSON.stringify({ type: 'daily', interval: 1, weekdays: null })
+              const src = await window.api.tasks.create({ subject: 'R9 停止重复验证', importance: 'important', due_date: '2026-11-28', recurrence_json: rec })
+              window.__todoDebug.state.tasks = await window.api.tasks.smart('important', { include_completed: 1 })
+              await sleep(400)
+              // find the row and click ITS check button
+              const row = [...document.querySelectorAll('.task-card')]
+                .find((c) => c.textContent.includes('R9 停止重复验证'))
+              row?.querySelector('.check')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+              await sleep(900)
+              const toastText = document.querySelector('.toast-wrap')?.innerText || ''
+              const btn = [...document.querySelectorAll('.toast-undo')]
+                .find((b) => b.textContent.includes('停止重复'))
+              btn?.click()
+              await sleep(900)
+              const after = await window.api.tasks.get(src.id)
+              const next = await window.api.tasks.smart('important', { include_completed: 1 })
+              const derived = next.find((x) => x.subject === 'R9 停止重复验证' && x.id !== src.id)
+              const o = {
+                toastHasRule: toastText.includes('已按「每天」生成下一轮'),
+                toastHasHint: toastText.includes('不需要后续轮次'),
+                actionFound: !!btn,
+                srcRecCleared: after ? after.recurrence_json === null : null,
+                derivedRecCleared: derived ? derived.recurrence_json === null : null
+              }
+              if (derived) await window.api.tasks.remove(derived.id)
+              await window.api.tasks.remove(src.id)
+              return JSON.stringify(o)
+            })()`, true)
+            r8.stopRepeat = JSON.parse(r8.stopRepeat)
+
             db.setSetting('theme', 'system')
             fs.writeFileSync(path.join(shotDir, 'r8.json'), JSON.stringify(r8, null, 2))
           } catch (e) { fs.writeFileSync(path.join(shotDir, 'r8.json'), 'FAIL:' + (e?.message || e)) }
@@ -985,6 +1076,31 @@ function repairNoteFiles() {
     console.log(`[notes] repaired ${rebuilt} missing document(s), removed ${removed} orphan(s)`)
   }
   return { rebuilt, removed }
+}
+
+/**
+ * Regenerate the plain-text previews from the stored content. The preview
+ * conversion used to flatten line breaks (\n → space), so notes typed on
+ * several lines showed as one paragraph in the card list — recompute on
+ * start, writing only the rows that actually differ.
+ */
+function repairNotePreviews() {
+  try {
+    const notes = db.listNotes({ limit: 100000 })
+    let fixed = 0
+    for (const n of notes) {
+      const want = htmlToText(n.content || '').slice(0, 500)
+      if ((n.preview || '') !== want) {
+        db.setNotePreview(n.id, want)
+        fixed++
+      }
+    }
+    if (fixed) console.log(`[notes] regenerated ${fixed} preview(s) with preserved line breaks`)
+    return fixed
+  } catch (e) {
+    console.error('NOTE PREVIEW REPAIR FAILED:', e && e.message || e)
+    return 0
+  }
 }
 
 /** demo content for UI review (only with TODOMENU_DEMO=1, dev-local DB) */
@@ -1253,8 +1369,10 @@ function registerIpc() {
       const note = db.getNote(id)
       if (!note) return false
       const { clipboard } = require('electron')
+      // the text flavor goes through htmlToText so LINE BREAKS survive —
+      // stripping tags with \s+→' ' flattened the note into one paragraph
       clipboard.write({
-        text: (note.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+        text: htmlToText(note.content || ''),
         html: note.content || '',
         rtf: htmlToRtf(note.content || '')
       })
@@ -1487,6 +1605,8 @@ app.whenReady().then(() => {
 
   // every note must have its RTF document on disk
   repairNoteFiles()
+  // previews must carry the note's line breaks (old rows were flattened)
+  repairNotePreviews()
 
   // scheduled backups (also catches a slot missed while the app was closed)
   startBackupScheduler()

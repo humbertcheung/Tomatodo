@@ -34,6 +34,9 @@ const messages = {
       created: '创建于',
       none: '无',
       daily: '每天', weekly: '每周', monthly: '每月', yearly: '每年',
+      stopRepeat: '停止重复',
+      stopRepeatHint: '不需要后续轮次？',
+      repeatStopped: '已停止该任务的重复派生',
       weekdays: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'],
       once: '不重复',
       attachment: '附件',
@@ -86,6 +89,7 @@ const messages = {
       copy: '复制便签',
       deleted: '便签已删除',
       saveFailed: '便签文档保存失败',
+      copied: '便签已复制到剪贴板',
       updated: '修改于',
       colors: '颜色',
       count: '{n} 条便签'
@@ -283,6 +287,9 @@ const messages = {
       pickDate: 'Pick a date', noDue: 'Remove due date', overdue: 'Overdue', dueToday: 'Due today', dueTomorrow: 'Due tomorrow',
       completed: 'Completed on', created: 'Created', none: 'None',
       daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly',
+      stopRepeat: 'Stop repeat',
+      stopRepeatHint: 'Done with this repeat?',
+      repeatStopped: 'Recurring derivation stopped',
       weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], once: 'Never',
       attachment: 'Attachments', addFile: 'Add file', addLink: 'Add link',
       delete: 'Delete task', move: 'Move to…', copy: 'Copy to…', moved: 'Moved', deleted: 'Deleted',
@@ -305,7 +312,7 @@ const messages = {
       search: 'Search notes (title & content)', empty: 'No notes yet — capture one from the menu bar',
       noResults: 'No matching notes', pinned: 'Pinned', pin: 'Pin', unpin: 'Unpin',
       delete: 'Delete note',
-      copy: 'Copy note', deleted: 'Note deleted', saveFailed: 'Could not save the note document', updated: 'Updated', colors: 'Color', count: '{n} notes'
+      copy: 'Copy note', copied: 'Note copied to the clipboard', deleted: 'Note deleted', saveFailed: 'Could not save the note document', updated: 'Updated', colors: 'Color', count: '{n} notes'
     },
     edit: {
       styleCopied: 'Style copied — select text and press ⌥⌘V to paint it',

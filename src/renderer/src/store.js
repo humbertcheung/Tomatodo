@@ -159,11 +159,22 @@ export async function toggleTaskComplete(task) {
     const next = await window.api.tasks.completeTask(task.id)
     if (state.settings.playSound !== false) playCompleteSound()
     if (next) {
-      // make the derivation self-explanatory: name the repeat rule that
-      // produced the follow-up, so it never reads as a mystery duplicate
+      // make the derivation self-explanatory AND stoppable: the toast carries
+      // an action that ends the whole chain (the source AND the derived copy),
+      // because a completed recurring task usually means "this is finished"
       let rule = ''
       try { rule = describeRecurrence(JSON.parse(task.recurrence_json || 'null'), state.lang) || '' } catch { rule = '' }
-      toast('🔁 ' + (rule ? `已按「${rule}」生成下一轮 · ` : t('task.due') + ' → ') + formatDateShort(next.due_date))
+      const stopRepeat = async () => {
+        await window.api.tasks.update(task.id, { recurrence_json: null })
+        await window.api.tasks.update(next.id, { recurrence_json: null })
+        await refreshTasks()
+        toast(t('task.repeatStopped'))
+      }
+      toast(
+        `🔁 已按「${rule}」生成下一轮 · ${formatDateShort(next.due_date)} · ${t('task.stopRepeatHint')}`,
+        stopRepeat,
+        t('task.stopRepeat')
+      )
     }
   }
   await refreshTasks()
@@ -361,10 +372,11 @@ export function resolveDialog(result) {
 
 // ---------- ui helpers ----------
 
-export function toast(text, undoFn = null) {
+export function toast(text, undoFn = null, undoLabel = null) {
   const id = Math.random().toString(36).slice(2)
-  state.toasts.push({ id, text, undoFn })
-  setTimeout(() => dismissToast(id), undoFn ? 6000 : 2400)
+  state.toasts.push({ id, text, undoFn, undoLabel })
+  // an actionable toast stays up longer — reading + deciding takes time
+  setTimeout(() => dismissToast(id), undoFn ? 9000 : 2400)
 }
 
 export function dismissToast(id) {

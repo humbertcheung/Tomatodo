@@ -620,6 +620,15 @@ export function setNoteFile(id, file) {
 }
 
 /**
+ * Rewrite a note's plain-text preview WITHOUT touching updated_at, so the
+ * startup regeneration never reorders the note list.
+ */
+export function setNotePreview(id, preview) {
+  run('UPDATE notes SET preview = ? WHERE id = ?', preview || '', id)
+  return getNote(id)
+}
+
+/**
  * Replace the current data with a backup snapshot.
  * The snapshot holds the tasks (plus lists / steps / attachments) and the
  * notes' metadata; the notes' RTF documents are handed in separately.

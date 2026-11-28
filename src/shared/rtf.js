@@ -618,13 +618,19 @@ export function repairMangledRtf(input) {
 export function htmlToText(html) {
   return String(html || '')
     .replace(/<img[^>]*>/gi, '[图片] ')
-    .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<\/(p|div|li|h[1-6])>/gi, ' ')
+    // line breaks SURVIVE the conversion — the note cards render previews
+    // with white-space: pre-line, so a note typed on 3 lines must not
+    // collapse into one flowing paragraph
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
     .replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
-    .replace(/\s+/g, ' ')
+    // collapse horizontal whitespace only; keep the newlines
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .replace(/\n{2,}/g, '\n')
     .trim()
 }

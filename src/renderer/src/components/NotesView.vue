@@ -2,6 +2,7 @@
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { state, createNote, updateNote, askConfirm, deleteNote } from '../store'
 import { t } from '../i18n'
+import { htmlToText } from '@shared/rtf'
 import { Pin, PinOff, Plus, StickyNote, Search, Trash2 } from 'lucide-vue-next'
 import Illustrations from './Illustrations.vue'
 
@@ -27,14 +28,9 @@ function fmtDate(iso) {
   return new Date(iso).toLocaleDateString(lang, { month: 'short', day: 'numeric' })
 }
 function snippet(n) {
-  if (n.preview) return n.preview.length > 80 ? n.preview.slice(0, 80) + '…' : n.preview
-  const c = (n.content || '')
-    .replace(/<img[^>]*>/gi, '[图片] ')
-    .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  // the shared converter preserves line breaks (\n), which the card's
+  // white-space: pre-line then renders
+  const c = htmlToText(n.content || '')
   return c.length > 80 ? c.slice(0, 80) + '…' : c
 }
 let clickTimer = null
@@ -237,7 +233,24 @@ onBeforeUnmount(() => window.removeEventListener('locate-note', onLocate))
   opacity: 0.72;
 }
 .note-card:hover { transform: translateY(-2px) rotate(-0.3deg); box-shadow: var(--shadow-pop); }
-.note-card.selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-card); }
+/* selected: unmistakable — accent border, accent ring AND a lifted shadow
+   (the old accent-soft ring alone read as barely changed) */
+.note-card.selected {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--accent-soft),
+    0 0 0 1.5px var(--accent) inset,
+    0 12px 26px color-mix(in srgb, var(--accent) 26%, transparent),
+    var(--shadow-card);
+}
+/* the selected card's ::before keeps the colour strip's exact region
+   (top:0 / left:0 / right:0 / height:12px) and layers a 45° white zebra
+   weave over it */
+.note-card.selected::before {
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.55) 0 5px, rgba(255, 255, 255, 0) 5px 10px),
+    linear-gradient(90deg, currentColor 0%, color-mix(in srgb, currentColor 55%, #ffffff) 100%);
+}
 
 .note-card[data-color="yellow"] {
   background: linear-gradient(168deg, color-mix(in srgb, var(--theme-yellow-soft) 72%, #ffffff) 0%, var(--theme-yellow-soft) 62%, color-mix(in srgb, var(--theme-yellow-soft) 88%, var(--theme-yellow)) 100%);

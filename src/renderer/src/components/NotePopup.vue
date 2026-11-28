@@ -155,7 +155,8 @@ function onEditorKeydown(e) {
 
 async function onCopy() {
   if (!note.value) return
-  await window.api.notes.copy(note.value.id)
+  const ok = await window.api.notes.copy(note.value.id)
+  if (ok) toast(t('note.copied'))
 }
 
 async function onDelete() {

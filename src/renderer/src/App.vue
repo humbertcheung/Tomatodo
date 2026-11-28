@@ -327,7 +327,7 @@ function onKeydown(e) {
     <div class="toast-wrap">
       <div v-for="one in state.toasts" :key="one.id" class="toast">
         {{ one.text }}
-        <span v-if="one.undoFn" class="toast-undo" @click="one.undoFn(); dismissToast(one.id)">{{ t('task.undo') }}</span>
+        <span v-if="one.undoFn" class="toast-undo" @click="one.undoFn(); dismissToast(one.id)">{{ one.undoLabel || t('task.undo') }}</span>
       </div>
     </div>
   </div>

@@ -104,10 +104,10 @@
     linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0) 32%),
     linear-gradient(180deg, #eff1fa 0%, #e8ebf6 100%);
   --surface-card:
-    /* Morandi wash: warm grey at the bottom-left easing into a muted,
-       greyed tint at the top-right. The tint value is set per state by
-       TaskRow and never leaves the Morandi family (no saturated reds). */
-    linear-gradient(to top right, #edebe7 0%, color-mix(in srgb, var(--card-tint) 14%, #f7f5f2) 100%);
+    /* bright cool wash: an airy ice-blue base easing into a light tinted
+       glow at the top-right — the tint value is set per state by TaskRow and
+       stays in a bright cool family (the warm grey Morandi wash read dirty) */
+    linear-gradient(to top right, #eef2f8 0%, color-mix(in srgb, var(--card-tint) 12%, #fafcfe) 100%);
   --border-card: #e7e7e7;
   --border-card-hover: #d9d9d9;
   /* ---------- minimal focus card (PomodoroFocus) ---------- */
