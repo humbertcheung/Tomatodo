@@ -320,16 +320,21 @@ app.whenReady().then(() => {
     const build = (S, { mono = false } = {}) => {
       const SLOT = 18
       const ART = 16
-      const k = ART / SLOT                       // artwork scale vs. slot
+      const scaleFactor = S / SLOT
       // fit the artwork into an ART-sized box, preserving aspect ratio
       const scale = Math.min(ART / cutout.w, ART / cutout.h)
-      const aw = Math.max(1, Math.round(cutout.w * scale))
-      const ah = Math.max(1, Math.round(cutout.h * scale))
+      // ↓↓ THE FIX: downscale the source ONCE PER REPRESENTATION, straight to
+      // this asset's pixel size. The old pipeline downscaled to the 1× size
+      // (15×16 px) and then POINT-DUPLICATED every pixel 2×2 — the @2x asset
+      // therefore carried only 16-pt detail and looked soft/pixelated on
+      // Retina. Same slot geometry (30×32 px inside 36×36), same colors, but
+      // now every pixel is a genuine averaged pixel: true 2× sharpness.
+      const aw = Math.max(1, Math.round(cutout.w * scale * scaleFactor))
+      const ah = Math.max(1, Math.round(cutout.h * scale * scaleFactor))
       const small = downscale(cutout, aw, ah)
       const canvas = makeCanvas(S, S)
-      const scaleFactor = S / SLOT
-      const ox = Math.round((S - aw * scaleFactor) / 2)
-      const oy = Math.round((S - ah * scaleFactor) / 2)
+      const ox = Math.round((S - aw) / 2)
+      const oy = Math.round((S - ah) / 2)
       for (let y = 0; y < ah; y++) {
         for (let x = 0; x < aw; x++) {
           const i = (y * aw + x) * 4
@@ -338,12 +343,7 @@ app.whenReady().then(() => {
           const r = mono ? 0 : small.rgba[i]
           const g = mono ? 0 : small.rgba[i + 1]
           const b = mono ? 0 : small.rgba[i + 2]
-          // supersample the placement so the downscale stays crisp
-          for (let dy = 0; dy < scaleFactor; dy++) {
-            for (let dx = 0; dx < scaleFactor; dx++) {
-              canvas.blend(ox + x * scaleFactor + dx, oy + y * scaleFactor + dy, r, g, b, a)
-            }
-          }
+          canvas.blend(ox + x, oy + y, r, g, b, a)
         }
       }
       return toPNG(canvas)
@@ -352,7 +352,7 @@ app.whenReady().then(() => {
     fs.writeFileSync(path.join(res, 'trayTemplateColor@2x.png'), build(36))
     fs.writeFileSync(path.join(res, 'trayTemplate.png'), build(18, { mono: true }))
     fs.writeFileSync(path.join(res, 'trayTemplate@2x.png'), build(36, { mono: true }))
-    console.log('menu bar icons written (colored tomato cutout, 18pt slot)')
+    console.log('menu bar icons written (colored tomato cutout, 18pt slot, true-2x detail)')
   }
 
   // embed the menu bar icons as data URIs so the tray never depends on file

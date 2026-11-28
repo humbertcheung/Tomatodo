@@ -336,17 +336,18 @@ export function getTask(id) {
   return get('SELECT * FROM tasks WHERE id = ?', id)
 }
 
-export function createTask({ list_id, subject, note_html, due_date, due_has_time, reminder_date, my_day_date, importance, position }) {
+export function createTask({ list_id, subject, note_html, due_date, due_has_time, reminder_date, my_day_date, importance, position, recurrence_json }) {
   const id = genId()
   list_id = list_id || ensureInboxId()
   const now = new Date().toISOString()
   const p = position ?? midpointPosition(list_id)
   run(
     `INSERT INTO tasks (id, list_id, subject, note_html, importance, due_date, due_has_time,
-       reminder_date, my_day_date, position, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       reminder_date, recurrence_json, my_day_date, position, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id, list_id, subject, note_html || '', importance || 'normal',
     due_date || null, due_has_time ? 1 : 0, reminder_date || null,
+    recurrence_json || null,
     my_day_date || null, p, now, now
   )
   return getTask(id)

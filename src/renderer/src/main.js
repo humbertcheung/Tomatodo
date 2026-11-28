@@ -35,6 +35,12 @@ window.__todoDebug = {
     await m.pomoStart()
   },
   setFocus(v) { state.focusMode = v },
+  // the REAL exit path — restores the window bounds (setFocus only flips the
+  // flag, leaving the window at 320×140, which hides the sidebar)
+  async exitFocus() {
+    const m = await import('./store')
+    m.exitFocus()
+  },
   async toggleFirst() {
     const m = await import('./store')
     const t = m.state.tasks.find((x) => x.status === 'notCompleted')

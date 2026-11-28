@@ -90,6 +90,7 @@ contextBridge.exposeInMainWorld('api', {
   },
   setLoginItem: (enabled) => ipcRenderer.invoke('app:setLoginItem', enabled),
   getLoginItem: () => ipcRenderer.invoke('app:getLoginItem'),
+  setDockHidden: (on) => ipcRenderer.invoke('app:setDockHidden', on),
   relaunchTray: () => ipcRenderer.invoke('app:relaunchTray'),
   clipboard: {
     readImage: (p) => ipcRenderer.invoke('clipboard:readImage', p)

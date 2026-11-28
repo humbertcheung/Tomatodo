@@ -104,8 +104,29 @@
     linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0) 32%),
     linear-gradient(180deg, #eff1fa 0%, #e8ebf6 100%);
   --surface-card:
-    linear-gradient(122deg, #ffffff 0%, color-mix(in srgb, var(--card-tint) 13%, #ffffff) 100%);
-  --border-card: color-mix(in srgb, var(--card-tint) 24%, rgba(23, 26, 38, 0.10));
+    /* Morandi wash: warm grey at the bottom-left easing into a muted,
+       greyed tint at the top-right. The tint value is set per state by
+       TaskRow and never leaves the Morandi family (no saturated reds). */
+    linear-gradient(to top right, #edebe7 0%, color-mix(in srgb, var(--card-tint) 14%, #f7f5f2) 100%);
+  --border-card: #e7e7e7;
+  --border-card-hover: #d9d9d9;
+  /* ---------- minimal focus card (PomodoroFocus) ---------- */
+  --focus-grad: linear-gradient(140deg, #ffffff 0%, #fff5f3 58%, #ffe4e0 100%);
+  --focus-grad-break: linear-gradient(140deg, #ffffff 0%, #f0faf3 58%, #dcf3e4 100%);
+  --focus-chip: #c73a35;
+  --focus-chip-bg: rgba(229, 72, 77, 0.12);
+  --focus-chip-run-bg: rgba(229, 72, 77, 0.12);
+  --focus-muted: #8a6a66;
+  --focus-btn-bg: #ffffff;
+  --focus-btn-border: rgba(0, 0, 0, 0.06);
+  --focus-btn-fg: #8a6a66;
+  --focus-track: rgba(0, 0, 0, 0.08);
+  --focus-pin: #b9a39f;
+  --focus-pin-bg: #ffffff;
+  --focus-pin-border: rgba(0, 0, 0, 0.07);
+  /* sidebar pomodoro card: the running wash must stay theme-aware */
+  --pomo-run-end: #ffe9e6;
+  --pomo-run-end-break: var(--theme-green-soft);
   --shadow-card: 0 1px 2px rgba(23, 26, 38, 0.05), 0 4px 14px rgba(23, 26, 38, 0.05);
   --shadow-pop: 0 6px 16px rgba(23, 26, 38, 0.10), 0 20px 48px rgba(23, 26, 38, 0.14);
   --glow-accent: 0 10px 28px color-mix(in srgb, var(--accent) 24%, transparent);
@@ -169,6 +190,24 @@
   --surface-card:
     linear-gradient(122deg, #15152b 0%, color-mix(in srgb, var(--card-tint) 16%, #15152b) 100%);
   --border-card: color-mix(in srgb, var(--card-tint) 30%, rgba(0, 240, 255, 0.14));
+  --border-card-hover: color-mix(in srgb, var(--card-tint) 46%, rgba(0, 240, 255, 0.22));
+  /* minimal focus card — dark: the same deep neon surfaces as the dark theme,
+     never the light cream gradient */
+  --focus-grad: linear-gradient(140deg, #1b1b32 0%, #26192e 58%, #331b2c 100%);
+  --focus-grad-break: linear-gradient(140deg, #15231b 0%, #1b3024 58%, #173325 100%);
+  --focus-chip: #ff5f7e;
+  --focus-chip-bg: rgba(229, 72, 77, 0.18);
+  --focus-chip-run-bg: rgba(229, 72, 77, 0.18);
+  --focus-muted: #9a9ab8;
+  --focus-btn-bg: #232338;
+  --focus-btn-border: rgba(255, 255, 255, 0.09);
+  --focus-btn-fg: #b8b8d6;
+  --focus-track: rgba(255, 255, 255, 0.10);
+  --focus-pin: #9a9ab8;
+  --focus-pin-bg: #232338;
+  --focus-pin-border: rgba(255, 255, 255, 0.12);
+  --pomo-run-end: color-mix(in srgb, #e5484d 16%, #15152b);
+  --pomo-run-end-break: color-mix(in srgb, #3fae5a 16%, #15152b);
   --glow-accent: 0 10px 30px rgba(255, 45, 149, 0.24);
 }
 

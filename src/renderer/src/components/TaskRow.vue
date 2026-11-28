@@ -26,17 +26,27 @@ const dueInfo = computed(() => {
   return { label: fmtDue(props.task.due_date), kind }
 })
 
-// each card carries its own colour so the list reads as varied rather than
-// a wall of identical blue
+// each card carries its own Morandi tone so the list reads as varied rather
+// than a wall of identical blue — muted, greyed hues only (never saturated
+// reds), per the light-mode card design
+const MORANDI = {
+  default: '#a2a8b8',     // 灰蓝
+  important: '#9c8aa5',   // 灰紫
+  overdue: '#a89f91',     // 灰褐
+  today: '#b5a48c',       // 灰杏
+  tomorrow: '#a8b59a',    // 灰绿
+  myday: '#9fa8b5',       // 灰蓝紫
+  reminder: '#a3b3a8'     // 灰青
+}
 const tintStyle = computed(() => {
   const t = props.task
-  let color = 'var(--accent)'
-  if (t.importance === 'important') color = 'var(--theme-crimson)'
-  else if (dueInfo.value?.kind === 'overdue') color = 'var(--theme-red)'
-  else if (dueInfo.value?.kind === 'today') color = 'var(--theme-orange)'
-  else if (dueInfo.value?.kind === 'tomorrow') color = 'var(--theme-yellow)'
-  else if (t.my_day_date) color = 'var(--theme-purple)'
-  else if (t.reminder_date) color = 'var(--theme-teal)'
+  let color = MORANDI.default
+  if (t.importance === 'important') color = MORANDI.important
+  else if (dueInfo.value?.kind === 'overdue') color = MORANDI.overdue
+  else if (dueInfo.value?.kind === 'today') color = MORANDI.today
+  else if (dueInfo.value?.kind === 'tomorrow') color = MORANDI.tomorrow
+  else if (t.my_day_date) color = MORANDI.myday
+  else if (t.reminder_date) color = MORANDI.reminder
   return { '--card-tint': color }
 })
 
@@ -163,7 +173,7 @@ function fmtDue(ymd) {
 .task-card:hover {
   transform: translateY(-1px);
   box-shadow: var(--shadow-pop);
-  border-color: color-mix(in srgb, var(--card-tint) 42%, transparent);
+  border-color: var(--border-card-hover, #d9d9d9);
 }
 .task-card.selected {
   border-color: var(--accent);

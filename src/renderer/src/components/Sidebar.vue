@@ -398,12 +398,13 @@ function togglePomo() {
 .pomo-card.running {
   border-color: rgba(229, 72, 77, 0.55);
   box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.10), var(--shadow-card);
-  background: linear-gradient(140deg, var(--bg-card) 0%, #ffe9e6 130%);
+  /* theme-aware wash — a fixed light pink bled through the dark theme */
+  background: linear-gradient(140deg, var(--bg-card) 0%, var(--pomo-run-end) 130%);
 }
 .pomo-card.running.break {
   border-color: rgba(63, 174, 90, 0.5);
   box-shadow: 0 0 0 3px rgba(63, 174, 90, 0.10), var(--shadow-card);
-  background: linear-gradient(140deg, var(--bg-card) 0%, var(--theme-green-soft) 130%);
+  background: linear-gradient(140deg, var(--bg-card) 0%, var(--pomo-run-end-break) 130%);
 }
 .pomo-expand {
   position: absolute;

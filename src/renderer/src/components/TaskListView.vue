@@ -116,6 +116,8 @@ const dateLabel = computed(() => {
 // The "已计划" view is defined by having a due date / reminder, so a task
 // created here must carry one — otherwise it silently falls out of the view.
 const isPlanned = computed(() => state.view.kind === 'smart' && state.view.id === 'planned')
+// likewise, a task created in the 重要 view must BE important
+const isImportant = computed(() => state.view.kind === 'smart' && state.view.id === 'important')
 const newDue = ref(localYMD())
 const newReminder = ref('')
 
@@ -126,6 +128,7 @@ async function submitNew(e) {
   newInput.value = ''
   const payload = { subject }
   if (isMyDay.value) payload.my_day_date = localYMD()
+  if (isImportant.value) payload.importance = 'important'
   if (isPlanned.value) {
     payload.due_date = newDue.value || localYMD()
     if (newReminder.value) {

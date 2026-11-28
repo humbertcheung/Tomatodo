@@ -1,6 +1,7 @@
 // Reactive app store v2 — flat todos + notes, dual mode, dialogs, pomodoro.
 import { reactive, computed } from 'vue'
 import { t, setLanguage } from './i18n'
+import { describeRecurrence } from '@shared/recurrence'
 
 export const state = reactive({
   ready: false,
@@ -157,7 +158,13 @@ export async function toggleTaskComplete(task) {
   if (completing) {
     const next = await window.api.tasks.completeTask(task.id)
     if (state.settings.playSound !== false) playCompleteSound()
-    if (next) toast('🔁 ' + t('task.due') + ' → ' + formatDateShort(next.due_date))
+    if (next) {
+      // make the derivation self-explanatory: name the repeat rule that
+      // produced the follow-up, so it never reads as a mystery duplicate
+      let rule = ''
+      try { rule = describeRecurrence(JSON.parse(task.recurrence_json || 'null'), state.lang) || '' } catch { rule = '' }
+      toast('🔁 ' + (rule ? `已按「${rule}」生成下一轮 · ` : t('task.due') + ' → ') + formatDateShort(next.due_date))
+    }
   }
   await refreshTasks()
 }

@@ -91,12 +91,12 @@ export default { emits: ['pin'] }
   display: flex;
   flex-direction: column;
   border-radius: 0;
-  background: linear-gradient(140deg, #fff 0%, #fff5f3 58%, #ffe4e0 100%);
+  background: var(--focus-grad);
   overflow: hidden;
   user-select: none;
 }
 .compact.break {
-  background: linear-gradient(140deg, #fff 0%, #f0faf3 58%, #dcf3e4 100%);
+  background: var(--focus-grad-break);
 }
 
 /* traffic-light strip: keeps system lights clear, draggable, pin on the right */
@@ -113,9 +113,9 @@ export default { emits: ['pin'] }
   -webkit-app-region: no-drag;
   width: 26px; height: 26px;
   border-radius: var(--r-full);
-  border: 1px solid rgba(0, 0, 0, 0.07);
-  background: #fff;
-  color: #b9a39f;
+  border: 1px solid var(--focus-pin-border);
+  background: var(--focus-pin-bg);
+  color: var(--focus-pin);
   display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer;
   transition: all var(--t-fast);
@@ -190,8 +190,8 @@ export default { emits: ['pin'] }
 .mode-chip {
   font-size: 11px;
   font-weight: 700;
-  color: #c73a35;
-  background: rgba(229, 72, 77, 0.12);
+  color: var(--focus-chip);
+  background: var(--focus-chip-bg);
   border-radius: var(--r-full);
   padding: 2px 9px;
   flex-shrink: 0;
@@ -201,15 +201,15 @@ export default { emits: ['pin'] }
   0%, 100% { box-shadow: 0 0 0 0 rgba(229,72,77,0.25); }
   50% { box-shadow: 0 0 0 5px rgba(229,72,77,0); }
 }
-.compact.break .mode-chip { color: #2e8a47; background: rgba(63, 174, 90, 0.13); }
+.compact.break .mode-chip { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
 .sessions {
   font-size: 11px;
-  color: #8a6a66;
+  color: var(--focus-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.compact.break .sessions { color: #5f7f6a; }
+.compact.break .sessions { color: color-mix(in srgb, var(--success) 65%, var(--focus-muted)); }
 
 /* phase progress bar */
 .phase-row { display: flex; align-items: center; gap: 8px; }
@@ -217,7 +217,7 @@ export default { emits: ['pin'] }
   flex: 1;
   height: 5px;
   border-radius: var(--r-full);
-  background: rgba(0, 0, 0, 0.08);
+  background: var(--focus-track);
   overflow: hidden;
 }
 .phase-fill {
@@ -230,7 +230,7 @@ export default { emits: ['pin'] }
 .phase-pct {
   font-size: 10px;
   font-weight: 600;
-  color: #8a6a66;
+  color: var(--focus-muted);
   font-variant-numeric: tabular-nums;
   width: 30px;
   text-align: right;
@@ -241,15 +241,15 @@ export default { emits: ['pin'] }
 .ctrl {
   width: 27px; height: 27px;
   border-radius: var(--r-full);
-  border: 1px solid rgba(0,0,0,0.06);
-  background: #fff;
-  color: #8a6a66;
+  border: 1px solid var(--focus-btn-border);
+  background: var(--focus-btn-bg);
+  color: var(--focus-btn-fg);
   display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer;
   transition: all var(--t-fast);
   box-shadow: 0 1px 4px rgba(0,0,0,0.06);
 }
-.ctrl:hover { transform: translateY(-1px); color: #e5484d; box-shadow: 0 3px 10px rgba(229,72,77,0.2); }
-.compact.break .ctrl:hover { color: #2e8a47; box-shadow: 0 3px 10px rgba(63,174,90,0.2); }
+.ctrl:hover { transform: translateY(-1px); color: #e5484d; }
+.compact.break .ctrl:hover { color: var(--success); }
 .ctrl.exit:hover { color: var(--danger); }
 </style>

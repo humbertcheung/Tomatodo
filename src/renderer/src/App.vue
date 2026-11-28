@@ -13,7 +13,7 @@ import SettingsModal from './components/SettingsModal.vue'
 import AboutModal from './components/AboutModal.vue'
 import NotePopup from './components/NotePopup.vue'
 import DialogHost from './components/DialogHost.vue'
-import { PanelLeft, Search, Pin, PinOff, ListChecks, Image as ImageIcon, X, Sun, Moon } from 'lucide-vue-next'
+import { PanelLeft, Search, Pin, PinOff, ListChecks, Image as ImageIcon, X, Sun, Moon, Monitor } from 'lucide-vue-next'
 
 const isMac = window.api?.platform === 'darwin'
 const aboutOpen = ref(false)
@@ -27,10 +27,13 @@ const sidebarVisible = computed(() => state.sidebarOpen && !state.narrow)
 const sidebarOverlay = computed(() => state.sidebarOpen && state.narrow)
 const isFocus = computed(() => state.focusMode)
 
-// appearance quick toggle: light ↔ dark
+// appearance quick toggle: light → dark → auto(跟随系统) → light. The icon
+// reflects the PREF (monitor = auto), not the active appearance.
+const THEME_ORDER = ['light', 'dark', 'system']
+const themePref = computed(() => state.settings.theme ?? 'system')
 async function cycleTheme() {
-  const cur = state.settings.theme ?? 'system'
-  await setSetting('theme', cur === 'dark' ? 'light' : 'dark')
+  const i = THEME_ORDER.indexOf(themePref.value)
+  await setSetting('theme', THEME_ORDER[(i + 1) % THEME_ORDER.length])
 }
 
 // background layer: image > solid color preset > none
@@ -253,8 +256,8 @@ function onKeydown(e) {
       <button class="icon-btn top-btn" :class="{ 'pin-on': state.pinned }" :aria-label="state.pinned ? t('pin.on') : t('pin.off')" @click="onTogglePin">
         <component :is="state.pinned ? Pin : PinOff" :size="16" />
       </button>
-      <button class="icon-btn top-btn" :aria-label="t('settings.theme')" @click="cycleTheme">
-        <component :is="state.theme === 'dark' ? Moon : Sun" :size="16" />
+      <button class="icon-btn top-btn" :aria-label="t('settings.theme')" :title="themePref === 'system' ? t('settings.themeSystem') : (themePref === 'dark' ? t('settings.themeDark') : t('settings.themeLight'))" @click="cycleTheme">
+        <component :is="themePref === 'system' ? Monitor : (themePref === 'dark' ? Moon : Sun)" :size="16" />
       </button>
       <div class="brand">
         <img v-if="tomatoLogo" class="brand-logo-img" :src="tomatoLogo" alt="Tomatodo" />

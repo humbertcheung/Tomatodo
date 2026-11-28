@@ -49,9 +49,28 @@ function iconOf(code) {
 }
 const anim = computed(() => (data.value?.ok ? iconOf(data.value.current.code) : 'cloud'))
 
+// static mini icons for the 7-day axis labels — the same shapes and palette
+// as the animated condition icon above, rendered as SVG data URLs so ECharts
+// can draw them inside the axis label
+const WX_ICON_SVG = {
+  sun: '<g stroke="#ffd166" stroke-width="2.4" stroke-linecap="round"><path d="M20 4v5M20 31v5M4 20h5M31 20h5M8.7 8.7l3.5 3.5M27.8 27.8l3.5 3.5M31.3 8.7l-3.5 3.5M12.2 27.8l-3.5 3.5"/></g><circle cx="20" cy="20" r="8" fill="#ffd166"/>',
+  'cloud-sun': '<circle cx="27" cy="12" r="6" fill="#ffd166"/><path d="M10 26a6 6 0 0 1 .8-11.9A8 8 0 0 1 26 16.5 5.5 5.5 0 0 1 25.5 26z" fill="#e8ecff"/>',
+  cloud: '<path d="M10 26a6 6 0 0 1 .8-11.9A8 8 0 0 1 26 16.5 5.5 5.5 0 0 1 25.5 26z" fill="#e8ecff"/>',
+  rain: '<path d="M10 22a6 6 0 0 1 .8-11.9A8 8 0 0 1 26 12.5 5.5 5.5 0 0 1 25.5 22z" fill="#e8ecff"/><g fill="#8ec9ff"><path d="M13 26l-1.6 4h2.4z"/><path d="M20 26l-1.6 4h2.4z"/><path d="M27 26l-1.6 4h2.4z"/></g>',
+  snow: '<path d="M10 22a6 6 0 0 1 .8-11.9A8 8 0 0 1 26 12.5 5.5 5.5 0 0 1 25.5 22z" fill="#e8ecff"/><g fill="#cfe8ff"><circle cx="13" cy="27" r="1.6"/><circle cx="20" cy="29" r="1.6"/><circle cx="27" cy="27" r="1.6"/></g>',
+  storm: '<path d="M10 20a6 6 0 0 1 .8-11.9A8 8 0 0 1 26 10.5 5.5 5.5 0 0 1 25.5 20z" fill="#c9c9e8"/><path d="M20 22l-4 7h3l-1.6 6 5.6-8h-3.2z" fill="#ffd166"/>',
+  fog: '<g stroke="#c9c9e8" stroke-width="2.4" stroke-linecap="round"><path d="M8 16h24M6 22h26M10 28h20"/></g>'
+}
+function wxIconUrl(name) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">${WX_ICON_SVG[name] || WX_ICON_SVG.cloud}</svg>`
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+}
+
 function mountChart() {
   if (!chartEl.value || chart) return
   chart = echarts.init(chartEl.value, null, { renderer: 'canvas', devicePixelRatio: window.devicePixelRatio || 2 })
+  // probe handle for the dev shot hooks (chart option assertions)
+  window.__wxChart = chart
   renderChart()
 }
 function renderChart() {
@@ -59,10 +78,25 @@ function renderChart() {
   const s = series.value
   if (!s) { chart.clear(); return }
   const x = s.points.map((p) => p.label)
+  // 7-day view: each axis label renders as 日期 + 当日天气图标 (rich text with
+  // an image fragment — one rich style per day, since each day has its own icon)
+  const week = !s.single
+  const iconUrls = week ? s.points.map((p) => wxIconUrl(iconOf(p.code ?? 3))) : null
   const axis = {
     axisLine: { lineStyle: { color: 'rgba(255,255,255,0.35)' } },
     axisTick: { show: false },
-    axisLabel: { color: 'rgba(255,255,255,0.85)', fontSize: 9 },
+    axisLabel: week
+      ? {
+          interval: 0,          // 7 days always fit — never skip a label
+          formatter: (val, idx) => '{t|' + val + '}{ic' + idx + '|}',
+          rich: {
+            t: { color: 'rgba(255,255,255,0.85)', fontSize: 9, padding: [0, 3, 0, 0] },
+            ...Object.fromEntries(iconUrls.map((u, i) => [
+              'ic' + i, { backgroundColor: { image: u }, width: 13, height: 13 }
+            ]))
+          }
+        }
+      : { color: 'rgba(255,255,255,0.85)', fontSize: 9 },
     axisPointer: { show: false }
   }
   const seriesList = []
@@ -96,7 +130,15 @@ function renderChart() {
   seriesList.push({
     name: '降雨概率', type: 'bar', yAxisIndex: 1, barWidth: s.single ? '55%' : '38%',
     data: s.points.map((p) => p.pop || 0),
-    itemStyle: { color: 'rgba(142,201,255,0.75)', borderRadius: [2, 2, 0, 0] }
+    // the higher the probability, the deeper the bar — a whisper at 10%,
+    // solid at 100% (both today and 7-day views)
+    itemStyle: {
+      borderRadius: [2, 2, 0, 0],
+      color: (p) => {
+        const pct = Math.max(0, Math.min(100, Number(p.value) || 0)) / 100
+        return `rgba(142,201,255,${(0.16 + 0.74 * pct).toFixed(3)})`
+      }
+    }
   })
   chart.setOption({
     grid: { left: 2, right: 2, top: s.single ? 22 : 24, bottom: 16, containLabel: true },
@@ -128,6 +170,7 @@ const series = computed(() => {
   return {
     points: (data.value.days || []).map((d, i) => ({
       label: i === 0 ? '今天' : d.label,
+      code: d.code,
       max: d.max, min: d.min, pop: d.pop
     })),
     single: false

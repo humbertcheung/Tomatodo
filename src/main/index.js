@@ -790,6 +790,139 @@ function createMainWindow() {
             fs.writeFileSync(path.join(shotDir, 'paint.json'), String(out))
           } catch (e) { fs.writeFileSync(path.join(shotDir, 'paint.json'), 'FAIL:' + (e?.message || e)) }
         }
+        // round-8 probe: important add, recurrence chain, Morandi cards,
+        // weather icons/precip, dark focus card, theme cycle, dock hide
+        if (process.env.TODOMENU_R8) {
+          try {
+            // ---- data-level checks in the main process ----
+            const r8 = {}
+            // a) important add bar sets importance
+            const t8 = db.createTask({ subject: 'R8 重要页新增验证', importance: 'important' })
+            r8.importantFlagged = t8.importance === 'important'
+            db.deleteTask(t8.id)
+            // b) recurrence chain through the REAL renderer flow
+            const rec = { type: 'daily', interval: 1, weekdays: null }
+            const t8r = db.createTask({ subject: 'R8 重复链验证', importance: 'important', due_date: '2026-11-28', recurrence_json: JSON.stringify(rec) })
+            r8.derived = await mainWindow.webContents.executeJavaScript(`(async () => {
+              const t = await window.api.tasks.get('${t8r.id}')
+              await window.api.tasks.update('${t8r.id}', { status: 'completed', completed_at: new Date().toISOString() })
+              const next = await window.api.tasks.completeTask('${t8r.id}')
+              return JSON.stringify(next ? { rec: !!next.recurrence_json, imp: next.importance, due: next.due_date } : null)
+            })()`, true)
+            r8.derived = JSON.parse(r8.derived)
+            const derivedRow = db.querySmartList('important', {}).find((x) => x.subject === 'R8 重复链验证' && x.id !== t8r.id)
+            r8.derivedInDb = derivedRow ? { rec: !!derivedRow.recurrence_json, imp: derivedRow.importance } : null
+            if (derivedRow) db.deleteTask(derivedRow.id)
+            db.deleteTask(t8r.id)
+
+            // ---- renderer-level checks ----
+            r8.renderer = await mainWindow.webContents.executeJavaScript(`(async () => {
+              const sleep = (ms) => new Promise(r => setTimeout(r, ms))
+              const o = {}
+              // c) Morandi cards
+              window.__todoDebug.switchMode('todo')
+              await sleep(600)
+              const card = document.querySelector('.task-card')
+              if (card) {
+                const cs = getComputedStyle(card)
+                o.cardBorder = cs.borderTopColor
+                o.cardGrad = cs.backgroundImage.includes('to right top') || cs.backgroundImage.includes('to top right')
+                o.cardTint = card.style.getPropertyValue('--card-tint')
+                o.tintIsRed = /229,\\s*72,\\s*77|216,\\s*79,\\s*53/.test(o.cardTint)
+              }
+              // d) weather: switch to 7-day, check the axis label rich styles
+              window.__todoDebug.openView('smart', 'myday')
+              await sleep(500)
+              o.wx = {
+                panel: !!document.querySelector('.wx'),
+                loading: !!document.querySelector('.wx-loading'),
+                chartEl: !!document.querySelector('.wx-chart'),
+                chart: !!window.__wxChart,
+                tabs: document.querySelectorAll('.wx-tab').length,
+                empty: document.querySelector('.wx-empty')?.textContent?.trim() || null
+              }
+              const tab = [...document.querySelectorAll('.wx-tab')].find((b) => b.textContent.includes('7'))
+              if (tab && window.__wxChart) {
+                tab.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+                await sleep(600)
+                const opt = window.__wxChart.getOption()
+                const al = opt.xAxis[0].axisLabel
+                o.weekRichKeys = al.rich ? Object.keys(al.rich).filter((k) => k.startsWith('ic')).length : 0
+                o.weekFormatter = typeof al.formatter === 'function'
+                const bar = opt.series.find((x) => x.name === '降雨概率')
+                o.precipColorFn = typeof (bar?.itemStyle?.color) === 'function'
+                o.precipColors = bar ? [...new Set(bar.data.map((_, i) => {
+                  try { return bar.itemStyle.color({ value: bar.data[i] }) } catch { return null }
+                }))].slice(0, 3) : []
+                // (stays on the 7-day view — the main process captures it)
+              } else { o.weekRichKeys = 'no-chart' }
+              return JSON.stringify(o)
+            })()`, true)
+            r8.renderer = JSON.parse(r8.renderer)
+            // visual proof of the icon labels — the probe leaves the chart in
+            // the 7-day view
+            try {
+              const wimg = await mainWindow.webContents.capturePage()
+              fs.writeFileSync(path.join(shotDir, 'wx-week.png'), wimg.toPNG())
+            } catch { /* cosmetic */ }
+
+            // e) dark focus card + running sidebar card
+            db.setSetting('theme', 'dark')
+            broadcast('theme:changed', 'dark')
+            await new Promise((r) => setTimeout(r, 500))
+            r8.dark = await mainWindow.webContents.executeJavaScript(`(async () => {
+              const sleep = (ms) => new Promise(r => setTimeout(r, ms))
+              const o = {}
+              // minimal card must use the dark gradient
+              await window.__todoDebug.startFocus()
+              await sleep(900)
+              const compact = document.querySelector('.compact')
+              o.focusGradDark = compact ? getComputedStyle(compact).backgroundImage.includes('27, 27, 50') : null
+              await window.__todoDebug.exitFocus()
+              await sleep(900)
+              // start the timer → the sidebar card runs in dark mode
+              await window.api.pomodoro.start()
+              await sleep(800)
+              const card = document.querySelector('.pomo-card')
+              o.runningBgDark = card ? getComputedStyle(card).backgroundImage : null
+              o.runningWashed = o.runningBgDark ? /255,\\s*233,\\s*230|ffe9e6/i.test(o.runningBgDark) : null
+              await window.api.pomodoro.reset()
+              await sleep(300)
+              return JSON.stringify(o)
+            })()`, true)
+            r8.dark = JSON.parse(r8.dark)
+
+            // f) theme cycle: light → dark → system
+            r8.themeCycle = await mainWindow.webContents.executeJavaScript(`(async () => {
+              const sleep = (ms) => new Promise(r => setTimeout(r, ms))
+              // theme button = the LAST icon button in the top bar (toggle · pin · theme)
+              const btn = [...document.querySelectorAll('.top-btn')].at(-1)
+              const read = () => window.__todoDebug.state.settings.theme ?? 'system'
+              const before = read()
+              btn.click(); await sleep(250)
+              const one = read()
+              btn.click(); await sleep(250)
+              const two = read()
+              btn.click(); await sleep(250)
+              const three = read()
+              const isMonitor = !!btn.querySelector('svg') && btn.getAttribute('title') !== null
+              return JSON.stringify({ before, one, two, three, btnLabel: btn.getAttribute('title') })
+            })()`, true)
+            r8.themeCycle = JSON.parse(r8.themeCycle)
+
+            // g) dock hide / show
+            r8.dock = {}
+            r8.dock.hideApi = await mainWindow.webContents.executeJavaScript('window.api.setDockHidden(true)', true)
+            await new Promise((r) => setTimeout(r, 300))
+            r8.dock.visibleAfterHide = app.dock.isVisible()
+            r8.dock.showApi = await mainWindow.webContents.executeJavaScript('window.api.setDockHidden(false)', true)
+            await new Promise((r) => setTimeout(r, 300))
+            r8.dock.visibleAfterShow = app.dock.isVisible()
+
+            db.setSetting('theme', 'system')
+            fs.writeFileSync(path.join(shotDir, 'r8.json'), JSON.stringify(r8, null, 2))
+          } catch (e) { fs.writeFileSync(path.join(shotDir, 'r8.json'), 'FAIL:' + (e?.message || e)) }
+        }
       } catch (e) { console.error('shot failed', e) }
       if (process.env.TODOMENU_DARK) db.setSetting('theme', 'system')
       app.quit()
@@ -956,6 +1089,28 @@ function sendCommand(cmd) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     openMainWindow()
     mainWindow.webContents.send('app:command', cmd)
+  }
+}
+
+/** paint the Dock icon (dev shows the default Electron icon otherwise) */
+function setDockIcon() {
+  if (process.platform !== 'darwin' || !app.dock) return
+  try {
+    const iconCandidates = [
+      process.resourcesPath ? path.join(process.resourcesPath, 'icon.png') : null,
+      path.join(__dirname, '..', '..', 'resources', 'icon.png'),
+      path.join(app.getAppPath(), 'resources', 'icon.png')
+    ].filter(Boolean)
+    for (const iconPath of iconCandidates) {
+      if (fs.existsSync(iconPath)) {
+        const icon = nativeImage.createFromPath(iconPath)
+        if (!icon.isEmpty()) {
+          app.dock.setIcon(icon)
+          break
+        }
+      }
+    }
+  } catch { /* icon is cosmetic */
   }
 }
 
@@ -1266,10 +1421,23 @@ function registerIpc() {
     return { path: filePaths[0], name: path.basename(filePaths[0]) }
   })
   h('app:setLoginItem', (enabled) => {
-    app.setLoginItemSettings({ openAtLogin: enabled, hidden: true })
+    app.setLoginItemSettings({ openAtLogin: !!enabled })
     return true
   })
   h('app:getLoginItem', () => app.getLoginItemSettings().openAtLogin)
+  // hide / restore the Dock icon (menu-bar-app style). The window keeps
+  // working — it is reopened from the tray icon.
+  h('app:setDockHidden', (on) => {
+    if (process.platform !== 'darwin' || !app.dock) return false
+    try {
+      if (on) app.dock.hide()
+      else {
+        app.dock.show()
+        try { setDockIcon() } catch { /* icon is cosmetic */ }
+      }
+      return true
+    } catch { return false }
+  })
   h('app:relaunchTray', () => { refreshTrayMenu(); updateTrayTitle(); return true })
   h('app:command-ack', () => true)
 
@@ -1330,22 +1498,13 @@ app.whenReady().then(() => {
   startWidgetServer()
 
   // dock/window icon (dev shows the default Electron icon otherwise)
-  try {
-    const iconCandidates = [
-      process.resourcesPath ? path.join(process.resourcesPath, 'icon.png') : null,
-      path.join(__dirname, '..', '..', 'resources', 'icon.png'),
-      path.join(app.getAppPath(), 'resources', 'icon.png')
-    ].filter(Boolean)
-    for (const iconPath of iconCandidates) {
-      if (fs.existsSync(iconPath)) {
-        const icon = nativeImage.createFromPath(iconPath)
-        if (!icon.isEmpty()) {
-          if (process.platform === 'darwin' && app.dock) app.dock.setIcon(icon)
-          break
-        }
-      }
-    }
-  } catch { /* icon is cosmetic */ }
+  setDockIcon()
+
+  // menu-bar-app style: a hidden Dock icon is persisted in the settings and
+  // re-applied on every start (the app stays fully usable from the tray)
+  if (process.platform === 'darwin' && app.dock && db.getSetting('hideDockIcon', false)) {
+    try { app.dock.hide() } catch { /* cosmetic */ }
+  }
 
   // sync mini-language with saved preference
   const langPref = db.getSetting('language', 'system')
