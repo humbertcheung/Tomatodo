@@ -267,7 +267,8 @@ export async function getWeather() {
       hours.push({
         label: String((i % 24)).padStart(2, '0') + ':00',
         temp: raw.hourly.temperature_2m?.[i] ?? null,
-        pop: raw.hourly.precipitation_probability?.[i] ?? 0
+        pop: raw.hourly.precipitation_probability?.[i] ?? 0,
+        code: raw.hourly.weathercode?.[i] ?? 0
       })
     }
     // which of them is the current hour (the chart marks it)

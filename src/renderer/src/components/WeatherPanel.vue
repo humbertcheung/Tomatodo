@@ -85,27 +85,27 @@ function renderChart() {
   // 7-day view: each axis label renders as 日期 + 当日天气图标 (rich text with
   // an image fragment — one rich style per day, since each day has its own icon)
   const week = !s.single
-  const iconUrls = week ? s.points.map((p) => wxIconUrl(iconOf(p.code ?? 3))) : null
+  // every point carries the weather of that hour / day — the axis shows it
+  // under the time (today) or under the date (7 days)
+  const iconUrls = s.points.map((p) => wxIconUrl(iconOf(p.code ?? 3)))
   const axis = {
     // onZero: false — the axis line stays at the bottom of the plot. With a
     // temperature scale that reaches below zero, ECharts would otherwise
     // draw the line at y = 0 (through the middle of the chart).
     axisLine: { lineStyle: { color: 'rgba(255,255,255,0.35)' }, onZero: false },
     axisTick: { show: false },
-    axisLabel: week
-      ? {
-          interval: 0,          // 7 days always fit — never skip a label
-          // the labels keep their distance from the axis line
-          margin: 15,
-          formatter: (val, idx) => '{t|' + val + '}{ic' + idx + '|}',
-          rich: {
-            t: { color: 'rgba(255,255,255,0.85)', fontSize: 11.5, padding: [0, 3, 0, 0] },
-            ...Object.fromEntries(iconUrls.map((u, i) => [
-              'ic' + i, { backgroundColor: { image: u }, width: 15, height: 15 }
-            ]))
-          }
-        }
-      : { color: 'rgba(255,255,255,0.85)', fontSize: 11.5, margin: 15 },
+    axisLabel: {
+      interval: 0,          // every label fits — never skip one
+      // the labels keep their distance from the axis line
+      margin: 15,
+      formatter: (val, idx) => '{t|' + val + '}{ic' + idx + '|}',
+      rich: {
+        t: { color: 'rgba(255,255,255,0.85)', fontSize: 11.5, padding: [0, 3, 0, 0] },
+        ...Object.fromEntries(iconUrls.map((u, i) => [
+          'ic' + i, { backgroundColor: { image: u }, width: 15, height: 15 }
+        ]))
+      }
+    },
     axisPointer: { show: false }
   }
   // where the temperature curve starts (in the plot) — the rain stays below it
@@ -214,6 +214,7 @@ const series = computed(() => {
       pts.push({
         label: i === now ? t('wxset.now') : h.label,
         max: h.temp, min: h.temp, pop: h.pop,
+        code: h.code ?? 3,
         current: i === now
       })
     })
