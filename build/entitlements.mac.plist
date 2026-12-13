@@ -8,5 +8,9 @@
 	<true/>
 	<key>com.apple.security.cs.disable-library-validation</key>
 	<true/>
+	<!-- the sticky notes can take dictation: a hardened app asks macOS for
+	     the microphone with this entitlement -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
 </dict>
 </plist>

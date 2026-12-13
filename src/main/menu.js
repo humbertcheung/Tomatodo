@@ -93,7 +93,11 @@ export function buildAppMenu({ getMainWindow, sendCommand }) {
         { label: 'Completed', accelerator: 'CmdOrCtrl+5', click: send('open-smart:completed') },
         { type: 'separator' },
         { role: 'togglefullscreen' },
-        { label: 'Toggle Always on Top', accelerator: 'CmdOrCtrl+Alt+T', click: send('toggle-stay-in-front') },
+        // no accelerator: ⌘⌥T belongs to the quick-panel GLOBAL shortcut —
+        // with a menu accelerator of its own the menu won whenever the app
+        // window was focused, so the key toggled the pin instead of opening
+        // the panel
+        { label: 'Toggle Always on Top', click: send('toggle-stay-in-front') },
         { type: 'separator' },
         { role: 'reload' },
         { role: 'toggleDevTools' }

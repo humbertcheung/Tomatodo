@@ -9,20 +9,29 @@ const list = db.createList({ name: 'Tasks' })
 // my-day count stays deterministic no matter when the suite runs
 const today = new Date().toLocaleDateString('sv-SE')
 TASKS.forEach((t) => { t.list_id = list.id })
-TASKS.forEach((t) => { if (t.my_day_date === '2026-11-01') t.my_day_date = today })
+// one group is planned for today, the other three for a day long past
+const OLD_DAY = '2026-10-31'
+TASKS.forEach((t) => { if (t.my_day_date !== OLD_DAY) t.my_day_date = today })
 for (const t of TASKS) db.restoreTask(t)
-const EXPECT = {all:8,open:7,completed:1,planned:3,myday:5,important:1}
+// unfinished tasks of an earlier day stay in My Day until they are done
+// (the carry-over of v43) — three here
+const CARRIED = TASKS.filter((t) => t.my_day_date === OLD_DAY && t.status !== 'completed').length
+const EXPECT = {all:8,open:7,completed:1,planned:3,myday:5 + CARRIED,important:1}
+const count = (k) => db.querySmartList(k, { include_completed: 1 }).length
 const out = {}
-for (const k of ['all', 'open', 'completed', 'planned', 'myday', 'important']) {
-  out[k] = db.querySmartList(k, { include_completed: 1 }).length
-}
+for (const k of ['all', 'open', 'completed', 'planned', 'myday', 'important']) out[k] = count(k)
 console.log('COUNTS ' + JSON.stringify(out))
-console.log('EXPECT  ' + '{"all":8,"open":7,"completed":1,"planned":3,"myday":5,"important":1}')
+console.log('EXPECT  ' + JSON.stringify(EXPECT))
 
 // assert: the exported counts must reconcile with the source data
-const ok = Object.keys(EXPECT).every((k) => out[k] === EXPECT[k])
+let ok = Object.keys(EXPECT).every((k) => out[k] === EXPECT[k])
 for (const k of Object.keys(EXPECT)) {
   if (out[k] !== EXPECT[k]) console.error(`MISMATCH ${k}: got ${out[k]}, expected ${EXPECT[k]}`)
 }
+// with the carry-over switched off, My Day is the planned day and nothing else
+db.setSetting('mydayCarryOver', false)
+const reset = count('myday')
+if (reset !== 5) { ok = false; console.error(`MISMATCH myday without carry-over: got ${reset}, expected 5`) }
+db.setSetting('mydayCarryOver', true)
 if (!ok) { console.error('COUNTS DO NOT RECONCILE'); process.exit(1) }
-console.log('OK counts reconcile')
+console.log(`OK counts reconcile (carry-over on: ${EXPECT.myday}, off: ${reset})`)

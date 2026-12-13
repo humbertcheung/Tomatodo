@@ -73,6 +73,9 @@ export function restoreFromBackup(zipPath) {
 
   try {
     const stats = restoreSnapshot(snapshot, noteFiles)
+    // the restored documents may be older than the current format: forget the
+    // stamp, so the next start writes them again from the restored content
+    try { fs.unlinkSync(path.join(app.getPath('userData'), 'notes', '.rtf-format')) } catch { /* none */ }
     return { ok: true, ...stats }
   } catch (e) {
     return { ok: false, error: String(e?.message || e) }

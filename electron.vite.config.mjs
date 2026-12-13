@@ -5,6 +5,9 @@ import { createRequire } from 'module'
 
 const pkg = createRequire(import.meta.url)('./package.json')
 
+// The speech credentials (讯飞) are entered by the user in the settings
+// (设置 → 语音) and kept in the local database — they are never part of a
+// build, so no binary carries them.
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],

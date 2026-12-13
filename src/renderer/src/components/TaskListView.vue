@@ -256,21 +256,40 @@ onBeforeUnmount(() => document.removeEventListener('click', closePop))
       </template>
     </div>
     <!-- the hint lives on its own line so it never squeezes the input -->
-    <div v-if="inputFocused && newInput" class="add-hint">{{ t('add.hint') }}</div>
+    <div v-if="!isMyDay && inputFocused && newInput" class="add-hint">{{ t('add.hint') }}</div>
 
     <!-- task list -->
     <div class="tasks-scroll" @click.self="state.selectedTaskId = null">
-          <!-- hero: My Day (left) + weather (right) — one merged card -->
-    <header v-if="isMyDay" class="hero" :class="{ stacked: heroStacked }">
-      <div class="hero-split">
-        <div class="hero-inner">
-          <h1 class="hero-title">{{ t('smart.myday') }}</h1>
-          <div class="hero-date">{{ dateLabel }}</div>
-          <div class="hero-greeting">{{ greeting }} · {{ t('myday.focusToday') }}</div>
+      <!-- hero: My Day (left) + weather (right) — one merged card -->
+      <header v-if="isMyDay" class="hero" :class="{ stacked: heroStacked }">
+        <div class="hero-split">
+          <div class="hero-inner">
+            <h1 class="hero-title">{{ t('smart.myday') }}</h1>
+            <div class="hero-date">{{ dateLabel }}</div>
+            <div class="hero-greeting">{{ greeting }} · {{ t('myday.focusToday') }}</div>
+          </div>
+          <WeatherPanel />
         </div>
-        <WeatherPanel />
-      </div>
-    </header>
+      </header>
+
+      <!-- My Day's quick-add lives directly under the hero (weather) card -->
+      <template v-if="isMyDay">
+        <div class="add-bar add-myday" :class="{ focused: inputFocused }">
+          <button class="add-plus" :aria-label="t('add.placeholder')" @click="submitNew()">
+            <svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <input
+            v-model="newInput"
+            class="add-input"
+            :placeholder="t('add.placeholderMyDay')"
+            @keydown.enter="submitNew"
+            @compositionend="() => {}"
+            @focus="inputFocused = true"
+            @blur="inputFocused = false"
+          />
+        </div>
+        <div v-if="inputFocused && newInput" class="add-hint">{{ t('add.hint') }}</div>
+      </template>
 
       <div class="tasks-container">
         <template v-for="section in groupedSections" :key="section.key || section.label">
@@ -332,45 +351,30 @@ onBeforeUnmount(() => document.removeEventListener('click', closePop))
       </div>
       <div class="scroll-pad"></div>
     </div>
-
-    <!-- docked quick-add input (My Day): pinned at the window bottom -->
-    <div v-if="isMyDay" class="add-bar add-docked" :class="{ focused: inputFocused }">
-      <button class="add-plus" :aria-label="t('add.placeholder')" @click="submitNew()">
-        <svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
-      <input
-        v-model="newInput"
-        class="add-input"
-        :placeholder="t('add.placeholderMyDay')"
-        @keydown.enter="submitNew"
-        @compositionend="() => {}"
-        @focus="inputFocused = true"
-        @blur="inputFocused = false"
-      />
-      <span v-if="inputFocused && newInput" class="add-hint">{{ t('add.hint') }}</span>
-    </div>
   </section>
 </template>
 
 <style scoped>
 .list-view { flex: 1; display: flex; flex-direction: column; min-height: 0; height: 100%; }
 
-/* My Day: hero + list scroll together; the quick-add input docks at the
-   window bottom (bottom: 10px) and never scrolls with the content */
+/* My Day: hero + list scroll together; the quick-add input sits right
+   under the weather card (the hero) and scrolls with the content */
 .list-view.myday { overflow: hidden; }
 .myday .tasks-scroll {
   flex: 1 1 0;
   min-height: 0;
   scrollbar-gutter: stable;
 }
-.myday .add-docked {
-  flex: 0 0 auto;
-  margin: 0 32px 10px 22px;
-}
-.myday .hero { margin: 4px 0 8px; }
-/* stacked: no extra bottom margin — the card padding already spaces it */
-.myday .hero.stacked { margin-bottom: 4px; }
-.myday .scroll-pad { height: 12px; }
+/* the bar lines up with the hero card — the scroll container already
+   provides the side margins */
+.myday .add-myday { margin: 0 0 10px; }
+.myday .add-hint { margin: -2px 0 0; }
+/* the gap between the weather card and the quick-add bar */
+.myday .hero { margin: 4px 0 18px; }
+/* stacked: the card padding already spaces it, but the bar still needs
+   a visible gap below the weather block */
+.myday .hero.stacked { margin-bottom: 14px; }
+.myday .scroll-pad { height: 20px; }
 
 .hero {
   margin: 4px 32px 8px 22px;

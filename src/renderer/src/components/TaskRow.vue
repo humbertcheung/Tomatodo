@@ -2,7 +2,7 @@
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { state } from '../store'
 import { t } from '../i18n'
-import { Star, Sun, CalendarDays, Repeat, ListTodo, Bell, Paperclip, Link2 } from 'lucide-vue-next'
+import { Star, Sun, CalendarDays, Repeat, ListTodo, Bell, Paperclip, Link2, History } from 'lucide-vue-next'
 
 const props = defineProps({
   task: { type: Object, required: true },
@@ -14,6 +14,28 @@ const hover = ref(false)
 
 const isImportant = computed(() => props.task.importance === 'important')
 const isCompleted = computed(() => props.task.status === 'completed')
+
+/**
+ * A task planned for an earlier day that is still open is carried over into
+ * today's 「我的一天」 — the card says so, so the age stays visible.
+ */
+const carriedOver = computed(() => {
+  const planned = props.task.my_day_date
+  if (!planned) return null
+  if (props.task.status === 'completed') return null
+  if ((state.settings.mydayCarryOver ?? true) === false) return null
+  return planned < localYMD() ? planned : null
+})
+const carriedOverLabel = computed(() => (carriedOver.value ? fmtDue(carriedOver.value) : ''))
+/** how many days the task has been carried over */
+const carriedOverDays = computed(() => {
+  const planned = carriedOver.value
+  if (!planned) return 0
+  const day = 86400000
+  const p = new Date(planned + 'T00:00:00').getTime()
+  const t = new Date(localYMD() + 'T00:00:00').getTime()
+  return Math.max(1, Math.round((t - p) / day))
+})
 
 const dueInfo = computed(() => {
   if (!props.task.due_date) return null
@@ -128,6 +150,9 @@ function fmtDue(ymd) {
       <div class="card-meta">
         <span v-if="isImportant" class="meta-chip star-chip"><Star :size="11" :fill="'currentColor'" /></span>
         <span v-if="task.my_day_date" class="meta-chip myday-chip" :title="t('task.myday')"><Sun :size="11" /></span>
+        <span v-if="carriedOver" class="meta-chip carry-chip" :title="t('task.carryOverTitle', { date: carriedOverLabel })">
+          <History :size="11" /> {{ t('task.carryOverDays', { n: carriedOverDays }) }}
+        </span>
         <span v-if="dueInfo" class="meta-chip due-pill" :data-kind="dueInfo.kind" :title="t('task.due')">
           <CalendarDays :size="11" /> {{ dueInfo.label }}
         </span>
@@ -258,6 +283,8 @@ function fmtDue(ymd) {
 }
 .star-chip { color: var(--theme-crimson); background: var(--theme-crimson-soft); }
 .myday-chip { color: var(--theme-orange); background: var(--theme-orange-soft); }
+/* 顺延 — carried over from an earlier day into today's My Day */
+.carry-chip { color: var(--theme-red); background: var(--theme-red-soft); font-weight: 600; }
 .file-chip { background: transparent; }
 
 /* due date chip — blue like the detail panel's calendar chip */

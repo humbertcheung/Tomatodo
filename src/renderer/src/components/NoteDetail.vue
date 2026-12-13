@@ -1,31 +1,95 @@
 <script setup>
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { state, updateNote, deleteNote, askConfirm, NOTE_COLORS, toast } from '../store'
+import { state, updateNote, deleteNote, askConfirm, NOTE_COLORS, toast, noteDisplayName } from '../store'
 import { t } from '../i18n'
 import { copyStyle, pasteStyle } from '../lib/formatpainter'
-import { X, Pin, PinOff, Trash2, List, ListOrdered } from 'lucide-vue-next'
+import { handleEditorShortcuts, copySelection, resetFormat } from '../lib/editor-tools'
+import { renderMathIn } from '../lib/math'
+import { MATH_CLASS } from '../lib/math'
+import { handleMarkdownKeydown, handleMarkdownInput, handleMarkdownCompositionEnd, commitInline, syncTaskBox, cleanMarkdownHtml, mergeCodeBlocks } from '../lib/markdown-rules'
+import { tryMarkdownPaste } from '../lib/markdown-paste'
+import { useImageTools } from '../lib/image-tools'
+import RichToolbar from './RichToolbar.vue'
+import ImageLightbox from './ImageLightbox.vue'
+import { X, Pin, PinOff, Trash2 } from 'lucide-vue-next'
 
 const props = defineProps({ noteId: { type: String, required: true } })
 const emit = defineEmits(['close'])
 
 const note = computed(() => state.notes.find((n) => n.id === props.noteId))
 const title = ref('')
+const titleEl = ref(null)
 const contentEl = ref(null)
 const colorOpen = ref(false)
 let saveTimer = null
+const toolbarRef = ref(null)
+
+// image selection, resizing and the big preview.
+// The refs are destructured on purpose: a ref nested inside a plain object
+// is NOT unwrapped in the template — only top-level bindings are.
+const {
+  handle: imgHandle,
+  preview: imgPreview,
+  onEditorMouseDown: onImgMouseDown,
+  onEditorDblClick: onImgDblClick,
+  onResizeDown: onImgResizeDown,
+  onScroll: onImgScroll,
+  closePreview
+} = useImageTools(contentEl)
 
 function setContent(html) {
   nextTick(() => {
     if (!contentEl.value) return
     const c = html || ''
-    if (/<[a-z][\s\S]*>/i.test(c)) contentEl.value.innerHTML = c
+    // a code block is one card — the lines of an older note are joined
+    if (/<[a-z][\s\S]*>/i.test(c)) contentEl.value.innerHTML = mergeCodeBlocks(c)
     else contentEl.value.textContent = c
+    // the formulas are rendered with KaTeX
+    renderMathIn(contentEl.value)
   })
 }
-function onContentInput() { scheduleSave() }
+/** markdown turns into formatting as it is typed (the setting can turn it off) */
+const markdownOn = () => state.settings.markdownInput !== false
+function onContentInput(e) {
+  handleMarkdownInput(e, contentEl.value, { enabled: markdownOn(), openMath: (o) => toolbarRef.value?.newMath(o) })
+  scheduleSave()
+}
+/** text an input method commits can end a formula / underscore pair in front of it (`$x$，`) */
+function onContentCompositionEnd(e) {
+  if (handleMarkdownCompositionEnd(e, contentEl.value, { enabled: markdownOn() })) scheduleSave()
+}
+/** a formula / an underscore pair waiting behind the caret is finished when the editor is left */
+function onContentBlur() { commitInline(contentEl.value) }
+/** a task checkbox's state must reach the saved markup; ⌘-click opens a link */
+function onContentClick(e) {
+  if (syncTaskBox(e.target, contentEl.value)) { scheduleSave(); return }
+  const link = e.target?.closest?.('a[href]')
+  if (link && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault()
+    window.api.openExternal(link.getAttribute('href'))
+  }
+}
+function onContentChange(e) {
+  if (syncTaskBox(e.target, contentEl.value)) scheduleSave()
+}
+/** a double click: a formula opens the formula editor, an image opens
+ *  the big preview */
+function onContentDblClick(e) {
+  const math = e.target?.closest?.(`.${MATH_CLASS}`)
+  if (math && contentEl.value?.contains(math)) {
+    toolbarRef.value?.editMath(math)
+    return
+  }
+  onImgDblClick(e)
+}
+/** Chromium's own plain-text flavour adds a line per block boundary — write
+ *  the note's real line structure instead */
+function onContentCopy(e) { copySelection(e, contentEl.value) }
 async function onPaste(e) {
   const cd = e.clipboardData
   if (!cd) return
+  // plain text that carries markdown is rendered
+  if (tryMarkdownPaste(e, contentEl.value, { enabled: state.settings.markdownPaste !== false })) { scheduleSave(); return }
   const { pasteRichContent } = await import('../lib/richtext')
   const handled = await pasteRichContent(contentEl.value, cd)
   if (handled) { e.preventDefault(); scheduleSave() }
@@ -38,6 +102,14 @@ function fmtCmd(cmd) {
 
 /** ⌥⌘C / ⌥⌘V format painter (shared with the other two editors) */
 function onEditorKeydown(e) {
+  // `# ` / `- ` / ``` … at the start of a line, and Enter leaving a code block
+  if (handleMarkdownKeydown(e, contentEl.value, {
+    enabled: markdownOn(),
+    openMath: (o) => toolbarRef.value?.newMath(o)
+  })) return
+  // ⌘/Ctrl + B/I/U/T (bold, italic, underline, strike-through) and
+  // ⌘/Ctrl + +/- (the font size) come next — they carry no Alt key
+  if (handleEditorShortcuts(e, contentEl.value)) return
   if (!(e.metaKey && e.altKey)) return
   // e.code, not e.key — Option is a dead key on macOS (⌥⌘C arrives as "ç")
   if (e.code === 'KeyC') {
@@ -57,16 +129,48 @@ watch(() => props.noteId, () => {
   colorOpen.value = false
 }, { immediate: true })
 
+// The sticky popup edits the very same note. Its saves land in the store, so
+// the panel has to mirror them — otherwise the panel kept showing the text
+// the note had before the popup was opened.
+watch(() => note.value?.content, (c) => {
+  if (!contentEl.value) return
+  const html = c || ''
+  // our own save already produced this exact markup — rewriting it would
+  // only reset the caret and the scroll position
+  if (contentEl.value.innerHTML === html) return
+  // … and nothing is rewritten while the caret is in use: in the editor, or
+  // in the formula popover that is about to insert at the caret
+  if (document.activeElement === contentEl.value) return
+  if (toolbarRef.value?.popoverOpen?.()) return
+  setContent(html)
+})
+
+watch(() => note.value?.title, (v) => {
+  const next = v || ''
+  if (title.value === next) return
+  if (document.activeElement === titleEl.value) return
+  title.value = next
+})
+
 function scheduleSave() {
   clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
     if (!note.value || !contentEl.value) return
-    const html = contentEl.value.innerHTML
+    // the editor's zero-width caret helpers are not part of the note
+    const html = cleanMarkdownHtml(contentEl.value.innerHTML)
     const t = title.value.trim()
     if (t !== note.value.title || html !== note.value.content) {
       updateNote(note.value.id, { title: t, content: html })
     }
   }, 500)
+}
+
+/** reset the formatting — with a confirmation */
+async function onReset() {
+  if (!note.value) return
+  const ok = await askConfirm({ title: t('edit.resetStyle'), message: t('edit.resetStyleConfirm') })
+  if (!ok) return
+  resetFormat(contentEl.value)
 }
 
 async function onPin() {
@@ -80,7 +184,7 @@ async function setColor(c) {
 }
 async function onDelete() {
   if (!note.value) return
-  const ok = await askConfirm({ title: t('note.delete'), message: `“${note.value.title || note.value.content.slice(0, 20)}”` })
+  const ok = await askConfirm({ title: t('note.delete'), message: `“${noteDisplayName(note.value)}”` })
   if (ok) await deleteNote(note.value)
 }
 
@@ -118,13 +222,7 @@ function fmtDate(iso) {
     </div>
 
     <div class="nd-scroll">
-      <div class="nd-toolbar">
-        <button class="nd-fmt" @mousedown.prevent="fmtCmd('bold')"><b>B</b></button>
-        <button class="nd-fmt" @mousedown.prevent="fmtCmd('italic')"><i>I</i></button>
-        <button class="nd-fmt" @mousedown.prevent="fmtCmd('underline')"><u>U</u></button>
-        <button class="nd-fmt" :aria-label="t('task.listUnordered')" @mousedown.prevent="fmtCmd('insertUnorderedList')"><List :size="13" /></button>
-        <button class="nd-fmt" :aria-label="t('task.listOrdered')" @mousedown.prevent="fmtCmd('insertOrderedList')"><ListOrdered :size="13" /></button>
-      </div>
+      <RichToolbar ref="toolbarRef" :editor="contentEl" :speech-title="title" @reset="onReset" />
       <input
         v-model="title"
         class="nd-title"
@@ -133,21 +231,40 @@ function fmtDate(iso) {
         @input="scheduleSave"
         @keydown.enter="$event.target.blur()"
       />
-      <div
-        ref="contentEl"
-        class="nd-content"
-        contenteditable="true"
-        :data-placeholder="t('note.contentPlaceholder')"
-        @input="onContentInput"
-        @paste="onPaste"
-        @keydown="onEditorKeydown"
-      ></div>
+      <div class="ed-wrap">
+        <div
+          ref="contentEl"
+          class="nd-content"
+          contenteditable="true"
+          :data-placeholder="t('note.contentPlaceholder')"
+          @input="onContentInput"
+          @compositionend="onContentCompositionEnd"
+          @paste="onPaste"
+          @copy="onContentCopy"
+          @keydown="onEditorKeydown"
+          @blur="onContentBlur"
+          @click="onContentClick"
+          @change.capture="onContentChange"
+          @mousedown="onImgMouseDown"
+          @dblclick="onContentDblClick"
+          @scroll="onImgScroll"
+        ></div>
+        <!-- the resize grip lives outside the editor, so it never lands in the note -->
+        <div
+          v-if="imgHandle.visible"
+          class="img-grip"
+          :style="{ left: imgHandle.left + 'px', top: imgHandle.top + 'px' }"
+          @mousedown="onImgResizeDown"
+        ></div>
+      </div>
       <div class="nd-meta">{{ t('note.updated') }} · {{ fmtDate(note.updated_at) }}</div>
     </div>
 
     <div class="nd-foot">
       <button class="delete-btn" @click="onDelete"><Trash2 :size="15" /> {{ t('note.delete') }}</button>
     </div>
+
+    <ImageLightbox :src="imgPreview.src" :open="imgPreview.open" @close="closePreview" />
   </div>
 </template>
 
@@ -214,19 +331,9 @@ function fmtDate(iso) {
   min-width: 0;
 }
 .nd-title:focus { border-color: var(--accent); }
-.nd-toolbar { display: flex; gap: 2px; padding: 2px 0 6px; }
-.nd-fmt {
-  min-width: 26px; height: 24px;
-  border: 1px solid transparent; border-radius: 6px;
-  background: transparent;
-  color: var(--fg-tertiary);
-  cursor: pointer;
-  font-size: 12px;
-  font-family: inherit;
-}
-.nd-fmt:hover { background: var(--bg-hover); color: var(--fg-text); border-color: var(--divider); }
 .nd-content {
   flex: 1;
+  position: relative;
   margin-top: 10px;
   border: none; outline: none;
   background: transparent;
@@ -240,6 +347,22 @@ function fmtDate(iso) {
 }
 .nd-content:empty::before { content: attr(data-placeholder); color: var(--fg-tertiary); }
 .nd-content :deep(img) { max-width: 100%; border-radius: 8px; margin: 4px 0; }
+/* the selected image gets a frame — the grip resizes it */
+.nd-content :deep(img.img-selected) { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* the editor + its resize grip share a positioning context */
+.ed-wrap { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.img-grip {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 3px;
+  background: var(--accent);
+  border: 1.5px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  cursor: nwse-resize;
+  z-index: 3;
+}
 .nd-content :deep(ul), .nd-content :deep(ol) { padding-left: 1.3em; }
 .nd-title::placeholder, .nd-content::placeholder { color: var(--fg-tertiary); }
 .nd-meta { margin-top: 10px; font-size: var(--fs-xs); color: var(--fg-tertiary); }

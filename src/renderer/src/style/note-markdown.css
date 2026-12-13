@@ -1,0 +1,203 @@
+/* Markdown blocks in the note editors — the side panel (.nd-content) and the
+   sticky popup (.sp-content) share this sheet: a scoped rule only reaches the
+   component that declares it.
+   The colours follow the theme through light-dark(); the sticky keeps the
+   note's own text colour on its coloured paper. */
+
+/* ---- the palette of the blocks ---- */
+.nd-content, .sp-content {
+  --md-code-bg: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.09));
+  --md-rule: light-dark(rgba(0, 0, 0, 0.16), rgba(255, 255, 255, 0.22));
+  --md-mark: light-dark(rgba(255, 200, 0, 0.42), rgba(255, 205, 60, 0.30));
+  --md-muted: light-dark(rgba(0, 0, 0, 0.55), rgba(255, 255, 255, 0.62));
+}
+/* on yellow paper the highlight has to be warmer than the page */
+.sp-content { --md-mark: rgba(255, 160, 0, 0.38); }
+
+/* ---- headings ---- */
+.nd-content :is(h1, h2, h3, h4, h5, h6),
+.sp-content :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 650;
+  line-height: 1.32;
+  margin: 0.85em 0 0.3em;
+  letter-spacing: -0.01em;
+}
+.nd-content :is(h1, h2, h3, h4, h5, h6):first-child,
+.sp-content :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0.1em; }
+.nd-content h1, .sp-content h1 { font-size: 1.5em; }
+.nd-content h2, .sp-content h2 { font-size: 1.28em; }
+.nd-content h3, .sp-content h3 { font-size: 1.12em; }
+.nd-content h4, .sp-content h4 { font-size: 1em; }
+.nd-content :is(h5, h6), .sp-content :is(h5, h6) { font-size: 1em; font-weight: 600; }
+
+/* ---- quote: every line is its own <blockquote>, together they read as one ---- */
+.nd-content blockquote, .sp-content blockquote {
+  margin: 0.45em 0;
+  padding: 1px 0 1px 12px;
+  border-left: 3px solid var(--accent);
+}
+.nd-content blockquote + blockquote, .sp-content blockquote + blockquote { margin-top: 0; }
+
+/* ---- code: a block of its own — its lines are joined with <br> ---- */
+.nd-content pre, .sp-content pre {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  line-height: 1.6;
+  background: var(--md-code-bg);
+  border-radius: 6px;
+  padding: 5px 10px;
+  margin: 0.5em 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  tab-size: 4;
+}
+/* a pasted code block arrives as one <pre> per line — they read as one */
+.nd-content pre:has(+ pre), .sp-content pre:has(+ pre) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+.nd-content pre + pre, .sp-content pre + pre {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+
+/* inline code */
+.nd-content code:not(pre code), .sp-content code:not(pre code) {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--md-code-bg);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+/* ---- rule, link, highlight ---- */
+.nd-content hr, .sp-content hr {
+  border: none;
+  border-top: 1px solid var(--md-rule);
+  margin: 10px 0;
+}
+.nd-content a {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid light-dark(rgba(63, 109, 246, 0.35), rgba(255, 45, 149, 0.4));
+}
+.sp-content a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--md-muted);
+  text-underline-offset: 2px;
+}
+.nd-content a:hover, .sp-content a:hover { text-decoration: underline; cursor: pointer; }
+.nd-content mark, .sp-content mark {
+  background: var(--md-mark);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+/* ---- task list: the checkbox sits in the list gutter ---- */
+.nd-content li, .sp-content li { position: relative; }
+.nd-content li:has(> .md-task), .sp-content li:has(> .md-task) { list-style: none; }
+.md-task {
+  position: absolute;
+  left: -1.2em;
+  top: 0.38em;
+  display: inline-flex;
+}
+.md-task input {
+  appearance: none;
+  display: block;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  background: transparent;
+  opacity: 0.6;
+  cursor: pointer;
+  position: relative;
+}
+.md-task input:hover { opacity: 1; }
+.md-task input:checked {
+  background: var(--success);
+  border-color: var(--success);
+  opacity: 1;
+}
+.md-task input:checked::after {
+  content: '';
+  position: absolute;
+  left: 3.5px;
+  top: 0.5px;
+  width: 3px;
+  height: 7px;
+  border: solid #fff;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.nd-content li:has(> .md-task input:checked),
+.sp-content li:has(> .md-task input:checked) {
+  text-decoration: line-through;
+  text-decoration-color: var(--md-muted);
+  opacity: 0.62;
+}
+
+/* ---- formulas ---- */
+.nd-content .math-tex, .sp-content .math-tex { cursor: default; border-radius: 3px; }
+.nd-content .math-tex:hover, .sp-content .math-tex:hover {
+  outline: 1px dashed var(--accent);
+  outline-offset: 2px;
+}
+/* `$$…$$` — a formula on its own line */
+.nd-content .math-tex[data-display="block"], .sp-content .math-tex[data-display="block"] {
+  display: block;
+  margin: 6px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* every formula stands at the left — KaTeX centres the block ones */
+  text-align: left;
+}
+.nd-content .math-tex[data-display="block"] .katex-display,
+.sp-content .math-tex[data-display="block"] .katex-display { margin: 0; text-align: left; }
+.nd-content .math-tex[data-display="block"] .katex-display > .katex,
+.sp-content .math-tex[data-display="block"] .katex-display > .katex { text-align: left; }
+
+/* ---- tables (pasted markdown) ---- */
+.nd-content table, .sp-content table {
+  border-collapse: collapse;
+  margin: 8px 0;
+  max-width: 100%;
+}
+.nd-content :is(td, th), .sp-content :is(td, th) {
+  border: 1px solid var(--md-rule);
+  padding: 3px 8px;
+  text-align: left;
+  font-size: 0.95em;
+  min-width: 2em;
+}
+.nd-content th, .sp-content th { font-weight: 650; background: var(--md-code-bg); }
+
+/* ---- speech ---- */
+/* what the dictation has understood so far — it becomes plain text when done */
+.speech-draft {
+  opacity: 0.62;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--md-muted);
+  text-underline-offset: 3px;
+}
+/* the sentence being read aloud */
+::highlight(speech-read) {
+  background-color: rgba(255, 190, 0, 0.32);
+}
+
+/* ---- the formula in a preview (the note list, the note cards) ----
+   The preview is plain text with the formulas rendered — KaTeX's own size
+   would fill the whole line, so it is scaled down here. */
+.nc-snippet .katex, .sn-snippet .katex {
+  font-size: var(--preview-math, 0.92em);
+}
+.nc-snippet .katex-display, .sn-snippet .katex-display { margin: 0; }

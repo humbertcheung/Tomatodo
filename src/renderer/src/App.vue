@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onBeforeUnmount, computed, ref } from 'vue'
+import { onMounted, onBeforeUnmount, computed, ref, watch } from 'vue'
 import { state, openView, openTask, toggleTaskComplete, updateTask, deleteTask, initStore, toast, dismissToast, askConfirm, pomoStart, pomoPause, togglePin, setSetting, openFocus } from './store'
 import { t } from './i18n'
 import Sidebar from './components/Sidebar.vue'
@@ -26,6 +26,48 @@ const detailOpen = computed(() =>
 const sidebarVisible = computed(() => state.sidebarOpen && !state.narrow)
 const sidebarOverlay = computed(() => state.sidebarOpen && state.narrow)
 const isFocus = computed(() => state.focusMode)
+
+/* ---- the right-hand detail panel is resizable ---- */
+const DETAIL_MIN = 220
+const DETAIL_MAX = 560
+const DETAIL_DEFAULT = 252
+const detailWidth = ref(DETAIL_DEFAULT)
+let detailDrag = null
+// a click that ends a panel drag must not close the panel
+let suppressNextClick = false
+
+function clampDetailWidth(w) {
+  return Math.max(DETAIL_MIN, Math.min(DETAIL_MAX, Math.round(w)))
+}
+// the stored width wins whenever the user is not dragging
+watch(() => state.settings.detailColWidth, (v) => {
+  if (detailDrag) return
+  detailWidth.value = clampDetailWidth(Number(v) || DETAIL_DEFAULT)
+}, { immediate: true })
+
+function onDetailResize(e) {
+  e.preventDefault()
+  e.stopPropagation()
+  detailDrag = { startX: e.clientX, startW: detailWidth.value }
+  window.addEventListener('mousemove', onDetailResizeMove)
+  window.addEventListener('mouseup', onDetailResizeUp)
+}
+function onDetailResizeMove(e) {
+  if (!detailDrag) return
+  // dragging the edge to the right makes the panel narrower
+  detailWidth.value = clampDetailWidth(detailDrag.startW - (e.clientX - detailDrag.startX))
+}
+async function onDetailResizeUp() {
+  window.removeEventListener('mousemove', onDetailResizeMove)
+  window.removeEventListener('mouseup', onDetailResizeUp)
+  const w = detailWidth.value
+  detailDrag = null
+  // the drag ends with a click on whatever is under the cursor now — that
+  // click would close the panel again, so it is swallowed once
+  suppressNextClick = true
+  setTimeout(() => { suppressNextClick = false }, 0)
+  await setSetting('detailColWidth', w)
+}
 
 // appearance quick toggle: light → dark → auto(跟随系统) → light. The icon
 // reflects the PREF (monitor = auto), not the active appearance.
@@ -166,6 +208,7 @@ function fmt(d) {
 
 // click blank content area → close detail
 function onContentClick(e) {
+  if (suppressNextClick) { suppressNextClick = false; return }
   if (state.ctxMenu) { state.ctxMenu = null; return }
   if (!detailOpen.value) return
   if (e.target.closest('.task-card, .note-card, .add-bar, .pop-anchor, .detail-col, .note-editor, input, button, textarea')) return
@@ -281,7 +324,8 @@ function onKeydown(e) {
         <NotesView v-else />
       </main>
 
-      <aside v-if="detailOpen" class="detail-col" @click.stop>
+      <aside v-if="detailOpen" class="detail-col" :style="{ width: detailWidth + 'px' }" @click.stop>
+        <div class="detail-grip" :title="t('view.resizePanel')" @mousedown="onDetailResize"></div>
         <TaskDetail v-if="state.mode === 'todo' && state.selectedTaskId" :task-id="state.selectedTaskId" @close="state.selectedTaskId = null" />
         <NoteDetail v-else-if="state.selectedNoteId" :note-id="state.selectedNoteId" @close="state.selectedNoteId = null" />
       </aside>
@@ -430,14 +474,28 @@ function onKeydown(e) {
   position: relative;
 }
 .detail-col {
-  width: 252px;              /* same as the left sidebar */
+  width: 252px;              /* the default — the user can drag the edge */
   flex-shrink: 0;
   border-left: 1px solid var(--divider);
   background: var(--bg-card);
   animation: detail-in 220ms cubic-bezier(.2, 0, 0, 1);
   overflow: hidden;
   z-index: 5;
+  position: relative;
 }
+/* the drag handle on the panel's left edge */
+.detail-grip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: col-resize;
+  z-index: 6;
+  background: transparent;
+  transition: background var(--t-fast);
+}
+.detail-grip:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .narrow .detail-col { position: absolute; right: 0; top: 0; bottom: 0; box-shadow: var(--shadow-pop); width: min(300px, 100vw - 24px); }
 @keyframes detail-in {
   from { transform: translateX(24px); opacity: 0; }

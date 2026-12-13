@@ -1,8 +1,9 @@
 <script setup>
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
-import { state, createNote, updateNote, askConfirm, deleteNote } from '../store'
+import { state, createNote, updateNote, askConfirm, deleteNote, noteDisplayName } from '../store'
 import { t } from '../i18n'
 import { htmlToText } from '@shared/rtf'
+import { previewHtml } from '../lib/preview'
 import { Pin, PinOff, Plus, StickyNote, Search, Trash2 } from 'lucide-vue-next'
 import Illustrations from './Illustrations.vue'
 
@@ -29,9 +30,9 @@ function fmtDate(iso) {
 }
 function snippet(n) {
   // the shared converter preserves line breaks (\n), which the card's
-  // white-space: pre-line then renders
-  const c = htmlToText(n.content || '')
-  return c.length > 80 ? c.slice(0, 80) + '…' : c
+  // white-space: pre-line then renders; the formulas are rendered, not
+  // shown as their source
+  return previewHtml(htmlToText(n.content || ''), 80)
 }
 let clickTimer = null
 function openNote(n) {
@@ -46,7 +47,7 @@ function openNotePopup(n) {
 async function onNew() { await createNote() }
 async function togglePin(n) { await updateNote(n.id, { pinned: n.pinned ? 0 : 1 }) }
 async function onDelete(n) {
-  const ok = await askConfirm({ title: t('note.delete'), message: `“${n.title || n.content.slice(0, 20)}”` })
+  const ok = await askConfirm({ title: t('note.delete'), message: `“${noteDisplayName(n)}”` })
   if (ok) await deleteNote(n)
 }
 
@@ -96,7 +97,7 @@ onBeforeUnmount(() => window.removeEventListener('locate-note', onLocate))
                 </div>
               </div>
               <div class="nc-title">{{ n.title || t('note.placeholder') }}</div>
-              <div v-if="n.content" class="nc-snippet">{{ snippet(n) }}</div>
+              <div v-if="n.content" class="nc-snippet" v-html="snippet(n)"></div>
               <div class="nc-date">{{ fmtDate(n.updated_at) }}</div>
             </div>
           </div>
@@ -122,7 +123,7 @@ onBeforeUnmount(() => window.removeEventListener('locate-note', onLocate))
                 </div>
               </div>
               <div class="nc-title">{{ n.title || t('note.placeholder') }}</div>
-              <div v-if="n.content" class="nc-snippet">{{ snippet(n) }}</div>
+              <div v-if="n.content" class="nc-snippet" v-html="snippet(n)"></div>
               <div class="nc-date">{{ fmtDate(n.updated_at) }}</div>
             </div>
           </div>
@@ -315,6 +316,8 @@ onBeforeUnmount(() => window.removeEventListener('locate-note', onLocate))
   font-size: var(--fs-xs);
   color: var(--fg-secondary);
   line-height: 1.5;
+  /* a formula in the preview is smaller than in the note */
+  --preview-math: 0.92em;
   flex: 1;
   display: -webkit-box;
   -webkit-line-clamp: 3;

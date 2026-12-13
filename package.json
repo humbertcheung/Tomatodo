@@ -1,7 +1,7 @@
 {
   "name": "todo-menubar",
   "productName": "Tomatodo",
-  "version": "2.4.12",
+  "version": "2.5.6",
   "description": "A local to-do app inspired by Microsoft To Do's feature set, with a first-class macOS menu bar (tray) experience",
   "main": "out/main/index.js",
   "author": "humbertcheung",
@@ -14,13 +14,14 @@
     "start": "electron-vite dev",
     "dist": "electron-vite build && electron-builder --mac",
     "postinstall": "electron-builder install-app-deps",
-    "test": "node scripts/test-rtf.mjs && node scripts/test-counts.mjs",
+    "test": "node scripts/test-undef.mjs && node scripts/test-rtf.mjs && node scripts/test-markdown.mjs && node scripts/test-counts.mjs",
     "test:backup": "electron scripts/test-backup.mjs",
     "test:weather": "electron scripts/test-weather.mjs",
     "test:restore": "electron scripts/test-restore.mjs",
     "migrate:curiota": "node scripts/migrate-curiota.mjs --wipe",
     "widget:build": "node widget/generate-project.mjs && cd widget && xcodebuild -project TomatodoWidget.xcodeproj -scheme TomatodoWidget -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY=\"\" build",
-    "widget:bundle": "node scripts/bundle-widget.mjs"
+    "widget:bundle": "node scripts/bundle-widget.mjs",
+    "test:markdown-live": "node scripts/test-markdown-live.mjs"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.1",
@@ -31,7 +32,9 @@
   },
   "dependencies": {
     "echarts": "^6.1.0",
+    "katex": "^0.19.1",
     "lucide-vue-next": "^0.577.0",
+    "markdown-it": "^14.3.3",
     "vue": "^3.5.13"
   },
   "build": {
@@ -47,7 +50,8 @@
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
-        "NSExtensionPointIdentifier": "com.apple.widgetkit-extension"
+        "NSExtensionPointIdentifier": "com.apple.widgetkit-extension",
+        "NSMicrophoneUsageDescription": "Tomatodo 使用麦克风把你说的话转成文字，写进便签。"
       }
     },
     "win": {

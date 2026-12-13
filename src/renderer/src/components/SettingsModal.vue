@@ -2,7 +2,8 @@
 import { ref, onMounted, computed } from 'vue'
 import { state, setSetting, toast, askConfirm, refreshTasks, refreshNotes, setQuickModule } from '../store'
 import { t } from '../i18n'
-import { X, Palette, SlidersHorizontal, PanelTop, BellRing, Database, Info, Download, Image, Timer, ListChecks, CloudSun, Archive, FolderOpen, Upload } from 'lucide-vue-next'
+import { X, Palette, SlidersHorizontal, PanelTop, BellRing, Database, Info, Download, Image, Timer, ListChecks, CloudSun, Archive, FolderOpen, Upload, StickyNote, Mic, Volume2, AudioLines } from 'lucide-vue-next'
+import { speech, refreshSpeechStatus, speakPreview, speechErrorMessage } from '../lib/speech'
 
 const emit = defineEmits(['close'])
 // injected from package.json at build time — always matches the app version
@@ -158,6 +159,61 @@ async function refreshGeo() {
 
 const isMac = window.api?.platform === 'darwin'
 
+// ---- speech (讯飞) ----
+const speechSpeed = computed(() => Number(state.settings.speechSpeed ?? 50))
+const speechVoice = computed(() => state.settings.speechVoice || 'xiaoyan')
+const voiceList = computed(() => (speech.voices.length ? speech.voices : ['xiaoyan', 'aisjielid', 'aisxuning']))
+/** the voice's name — its parameter when the language has none */
+function voiceName(id) {
+  const name = t('settings.voice_' + id)
+  return name === 'settings.voice_' + id ? id : name
+}
+/**
+ * The keys of the two services — they are two applications on the 讯飞
+ * console, each with its own APPID / APIKey / APISecret.
+ */
+const KEY_FIELDS = [
+  { key: 'appId', label: 'settings.speechAppId' },
+  { key: 'apiKey', label: 'settings.speechApiKey', secret: true },
+  { key: 'apiSecret', label: 'settings.speechApiSecret', secret: true }
+]
+const iatKeys = ref(readKeys('Iat'))
+const ttsKeys = ref(readKeys('Tts'))
+function readKeys(prefix) {
+  const out = {}
+  for (const f of KEY_FIELDS) out[f.key] = state.settings['speech' + prefix + f.key.charAt(0).toUpperCase() + f.key.slice(1)] ?? ''
+  return out
+}
+/** the keys are kept by the main process only — it decides which ones are in use */
+async function saveSpeechKey(which, key, value) {
+  const target = which === 'iat' ? iatKeys : ttsKeys
+  target.value = { ...target.value, [key]: value }
+  const prefix = which === 'iat' ? 'speechIat' : 'speechTts'
+  await setSetting(prefix + key.charAt(0).toUpperCase() + key.slice(1), value.trim())
+  await refreshSpeechStatus()
+  testState.value = { iat: null, tts: null }
+}
+/** the result of a connection test */
+const testState = ref({ iat: null, tts: null })
+const testing = ref('')
+async function onTest(which) {
+  testing.value = which
+  testState.value = { ...testState.value, [which]: null }
+  try {
+    const r = which === 'iat' ? await window.api.speech.testIat() : await window.api.speech.test()
+    if (r?.ok) testState.value = { ...testState.value, [which]: { ok: true, ms: r.ms, key: which === 'iat' ? 'settings.speechTestOkLink' : 'settings.speechTestOk' } }
+    else testState.value = { ...testState.value, [which]: { ok: false, text: speechErrorMessage(r?.error) } }
+  } catch (e) {
+    testState.value = { ...testState.value, [which]: { ok: false, text: String(e?.message || e) } }
+  } finally {
+    testing.value = ''
+  }
+}
+/** hear the selected voice */
+function onSpeechPreview() {
+  speakPreview('你好，我是 Tomatodo 的语音助手。')
+}
+
 // solid background presets (shared with the content-area context menu)
 const BG_PRESETS = [
   { id: 'dawn', css: 'linear-gradient(135deg, #fbc2a9 0%, #f6d5c3 45%, #c9d7f0 100%)' },
@@ -249,6 +305,8 @@ const tabs = [
   { id: 'appearance', icon: Palette, label: () => t('settings.appearance') },
   { id: 'wallpaper', icon: Image, label: () => t('settings.wallpaper') },
   { id: 'general', icon: SlidersHorizontal, label: () => t('settings.general') },
+  { id: 'notes', icon: StickyNote, label: () => t('settings.notes') },
+  { id: 'speech', icon: AudioLines, label: () => t('settings.speech') },
   { id: 'tray', icon: PanelTop, label: () => t('settings.tray') },
   { id: 'pomo', icon: Timer, label: () => t('settings.pomo') },
   { id: 'weather', icon: CloudSun, label: () => t('settings.weather') },
@@ -375,6 +433,115 @@ const bgPreview = computed(() => {
                 <input type="checkbox" class="set-check" :checked="loginItem" @change="toggleLogin" />
                 <span>{{ t('settings.launchAtLogin') }}</span>
               </label>
+              <label class="switch" :title="t('settings.mydayCarryOverHint')">
+                <input type="checkbox" :checked="state.settings.mydayCarryOver ?? true" @change="setSetting('mydayCarryOver', $event.target.checked)" />
+                <span class="switch-track"><span class="switch-knob"></span></span>
+                <span class="switch-label">{{ t('settings.mydayCarryOver') }}</span>
+              </label>
+              <div class="set-hint full">{{ t('settings.mydayCarryOverHint') }}</div>
+            </template>
+
+            <!-- notes: markdown -->
+            <template v-if="tab === 'notes'">
+              <div class="set-section-title">Markdown</div>
+              <label class="switch" :title="t('settings.markdownInputHint')">
+                <input type="checkbox" :checked="state.settings.markdownInput !== false" @change="setSetting('markdownInput', $event.target.checked)" />
+                <span class="switch-track"><span class="switch-knob"></span></span>
+                <span class="switch-label">{{ t('settings.markdownInput') }}</span>
+              </label>
+              <div class="set-hint full">{{ t('settings.markdownInputHint') }}</div>
+              <label class="switch" :title="t('settings.markdownPasteHint')">
+                <input type="checkbox" :checked="state.settings.markdownPaste !== false" @change="setSetting('markdownPaste', $event.target.checked)" />
+                <span class="switch-track"><span class="switch-knob"></span></span>
+                <span class="switch-label">{{ t('settings.markdownPaste') }}</span>
+              </label>
+              <div class="set-hint full">{{ t('settings.markdownPasteHint') }}</div>
+            </template>
+
+            <!-- speech (讯飞): the keys are the user's own -->
+            <template v-if="tab === 'speech'">
+              <div class="set-section-title">
+                {{ t('settings.speechTitle') }}
+                <span class="set-section-note" :class="{ bad: !speech.configured }">
+                  {{ speech.configured ? t('settings.speechReady') : t('speech.errNotConfigured') }}
+                </span>
+              </div>
+              <div class="set-hint full">{{ t('settings.speechIntro') }}</div>
+
+              <!-- the recognition (语音听写) -->
+              <div class="set-section-title">
+                {{ t('settings.speechIatTitle') }}
+                <span class="set-section-note" :class="{ bad: !speech.iatConfigured }">
+                  {{ speech.iatConfigured ? t('settings.speechReady') : t('settings.speechMissing') }}
+                </span>
+              </div>
+              <div class="set-row wrap">
+                <label>{{ t('settings.speechKeys') }}</label>
+                <div class="keys-col">
+                  <input
+                    v-for="f in KEY_FIELDS" :key="f.key"
+                    class="set-input wide"
+                    :type="f.secret ? 'password' : 'text'"
+                    :value="iatKeys[f.key]"
+                    :placeholder="t(f.label)"
+                    spellcheck="false" autocomplete="off"
+                    @change="saveSpeechKey('iat', f.key, $event.target.value)"
+                  />
+                </div>
+                <button class="btn" :disabled="testing === 'iat'" @click="onTest('iat')">
+                  {{ testing === 'iat' ? t('settings.speechTesting') : t('settings.speechTest') }}
+                </button>
+                <div v-if="testState.iat" class="set-hint full" :class="{ bad: !testState.iat.ok }">
+                  {{ testState.iat.ok ? t(testState.iat.key, { ms: testState.iat.ms }) : testState.iat.text }}
+                </div>
+                <div class="set-hint full">{{ t('settings.speechIatHint') }}</div>
+              </div>
+              <div class="set-row wrap" v-if="isMac">
+                <label>{{ t('settings.speechMic') }}</label>
+                <button class="btn ghost" @click="window.api.openMicSettings()"><Mic :size="14" /> {{ t('settings.speechOpenMic') }}</button>
+                <div class="set-hint full">{{ t('settings.speechMicHint') }}</div>
+              </div>
+
+              <!-- the synthesis (语音合成) -->
+              <div class="set-section-title">
+                {{ t('settings.speechTtsTitle') }}
+                <span class="set-section-note" :class="{ bad: !speech.ttsConfigured }">
+                  {{ speech.ttsConfigured ? t('settings.speechReady') : t('settings.speechMissing') }}
+                </span>
+              </div>
+              <div class="set-row wrap">
+                <label>{{ t('settings.speechKeys') }}</label>
+                <div class="keys-col">
+                  <input
+                    v-for="f in KEY_FIELDS" :key="f.key"
+                    class="set-input wide"
+                    :type="f.secret ? 'password' : 'text'"
+                    :value="ttsKeys[f.key]"
+                    :placeholder="t(f.label)"
+                    spellcheck="false" autocomplete="off"
+                    @change="saveSpeechKey('tts', f.key, $event.target.value)"
+                  />
+                </div>
+                <button class="btn" :disabled="testing === 'tts'" @click="onTest('tts')">
+                  {{ testing === 'tts' ? t('settings.speechTesting') : t('settings.speechTest') }}
+                </button>
+                <div v-if="testState.tts" class="set-hint full" :class="{ bad: !testState.tts.ok }">
+                  {{ testState.tts.ok ? t(testState.tts.key, { ms: testState.tts.ms }) : testState.tts.text }}
+                </div>
+                <div class="set-hint full">{{ t('settings.speechTtsHint') }}</div>
+              </div>
+              <div class="set-row wrap">
+                <label>{{ t('settings.speechVoice') }}</label>
+                <div class="seg">
+                  <button v-for="v in voiceList" :key="v" class="seg-btn" :class="{ on: speechVoice === v }" @click="setSetting('speechVoice', v)">{{ voiceName(v) }}</button>
+                </div>
+              </div>
+              <div class="set-row">
+                <label>{{ t('settings.speechSpeed') }}</label>
+                <input type="range" min="10" max="90" step="5" class="set-range" :value="speechSpeed" @input="setSetting('speechSpeed', Number($event.target.value))" />
+                <span class="range-val">{{ speechSpeed }}</span>
+                <button class="btn" :disabled="!speech.ttsConfigured" @click="onSpeechPreview"><Volume2 :size="14" /> {{ t('settings.speechPreview') }}</button>
+              </div>
             </template>
 
             <!-- tray -->
@@ -669,6 +836,26 @@ const bgPreview = computed(() => {
   box-sizing: border-box;
 }
 .set-input:focus, .set-select:focus { border-color: var(--accent); }
+/* a titled group of rows */
+.set-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--divider);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--fg-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.set-section-title:first-child { margin-top: 0; }
+.set-section-note { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--fg-secondary); }
+.set-section-note.bad { color: var(--danger); }
+.keys-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.keys-col .set-input { min-width: 220px; }
+
 /* switch toggle */
 .switch { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; user-select: none; }
 .switch input { position: absolute; opacity: 0; width: 0; height: 0; }

@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
-import { state, openView, switchMode, createNote, pomoStart, pomoPause, pomoReset, askConfirm, deleteNote, openFocus } from '../store'
+import { state, openView, switchMode, createNote, pomoStart, pomoPause, pomoReset, askConfirm, deleteNote, openFocus, noteDisplayName } from '../store'
 import { t } from '../i18n'
+import { previewHtml } from '../lib/preview'
 import {
   Sun, Star, CalendarDays, CircleDashed, LayoutList, CheckCircle2,
   StickyNote, ListChecks, Settings2, Search, Play, Pause, RotateCcw, Pin, Plus, Maximize2
@@ -59,7 +60,9 @@ function count(id) { return smartCounts.value[id] || 0 }
 // note-mode sidebar list: title + one-line snippet, click → select & scroll into view
 const notes = computed(() => state.notes)
 function snippet(n) {
-  if (n.preview) return n.preview.length > 26 ? n.preview.slice(0, 26) + '…' : n.preview
+  // the formulas are rendered here too — a preview with the LaTeX source
+  // reads like a broken note
+  if (n.preview) return previewHtml(n.preview, 26)
   const c = (n.content || '')
     .replace(/<img[^>]*>/gi, '[图片] ')
     .replace(/<br\s*\/?>/gi, ' ')
@@ -71,7 +74,7 @@ function snippet(n) {
     .replace(/&gt;/g, '>')
     .replace(/\s+/g, ' ')
     .trim()
-  return c.length > 26 ? c.slice(0, 26) + '…' : c
+  return previewHtml(c, 26)
 }
 function pickNote(n) {
   state.selectedNoteId = n.id
@@ -79,7 +82,7 @@ function pickNote(n) {
 }
 async function removeNote(n, e) {
   e.stopPropagation()
-  const ok = await askConfirm({ title: t('note.delete'), message: `“${n.title || snippet(n)}”` })
+  const ok = await askConfirm({ title: t('note.delete'), message: `“${noteDisplayName(n)}”` })
   if (ok) await deleteNote(n)
 }
 
@@ -155,7 +158,7 @@ function togglePomo() {
                 <Pin v-if="n.pinned" :size="10" class="sn-pin" />
                 {{ n.title || t('note.placeholder') }}
               </span>
-              <span class="sn-snippet">{{ snippet(n) || '…' }}</span>
+              <span class="sn-snippet" v-html="snippet(n) || '…'"></span>
             </span>
             <span class="sn-del" @click.stop="removeNote(n, $event)"><Plus :size="12" class="sn-x" /></span>
           </button>
@@ -365,6 +368,8 @@ function togglePomo() {
 .sn-snippet {
   font-size: var(--fs-xs); color: var(--fg-tertiary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  /* a formula in the preview is smaller than in the note */
+  --preview-math: 0.92em;
 }
 .sn-del {
   width: 20px; height: 20px;

@@ -2,7 +2,12 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import './style/tokens.css'
 import './style/app.css'
+// markdown blocks in the note editors (headings, code, quotes, task lists…)
+import './style/note-markdown.css'
+// the math formulas are rendered with KaTeX
+import 'katex/dist/katex.min.css'
 import { initStore, state, switchMode, openView } from './store'
+import { initSpeech, speech } from './lib/speech'
 
 const app = createApp(App)
 app.config.errorHandler = (err, _inst, info) => {
@@ -13,6 +18,8 @@ app.mount('#app')
 
 initStore().then(() => {
   document.documentElement.dataset.theme = state.theme
+  // dictation / read-aloud (讯飞) — learns whether keys are configured
+  initSpeech()
 })
 
 // Track window focus: Chromium keeps running CSS animations in a window that
@@ -30,6 +37,8 @@ window.__todoDebug = {
   state,
   switchMode,
   openView,
+  // dictation / read-aloud state (for the probes)
+  speech,
   async startFocus() {
     const m = await import('./store')
     await m.pomoStart()

@@ -1,5 +1,14 @@
 /* Shell shared primitives — components carry their own scoped styles */
 
+/* A sticky note popup that overlaps the window's top band takes the chrome
+   out of the drag region: a drag region swallows every pointer event that
+   lands on it, so the sticky would lose its drag handle and its close
+   button — the whole app window would move instead. */
+html.sticky-on-chrome .topbar,
+html.sticky-on-chrome .light-strip {
+  -webkit-app-region: no-drag;
+}
+
 /* generic icon button */
 .icon-btn {
   -webkit-app-region: no-drag;

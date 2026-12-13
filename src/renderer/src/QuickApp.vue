@@ -1,12 +1,13 @@
 <script setup>
-import { ref, onMounted, computed, nextTick } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, nextTick } from 'vue'
 import { t } from './i18n'
 import { parseSmartDate } from '@shared/nlp'
 import { htmlToText } from '@shared/rtf'
 import {
-  Plus, Check, ArrowRight, Sun, CalendarDays, ListChecks, StickyNote, Search, Pin,
-  ChevronRight, Star, ExternalLink, Clock, Flame, Play, Pause
+  Plus, Check, ArrowRight, Sun, CalendarDays, CalendarClock, ListChecks, StickyNote, Search, Pin,
+  ChevronRight, Star, ExternalLink, Clock, Flame, Play, Pause, Mic
 } from 'lucide-vue-next'
+import { speech, toggleDictation, stopDictation } from './lib/speech'
 
 const tomatoLogo = ref(null)
 const inputEl = ref(null)
@@ -77,13 +78,114 @@ function onInput() {
   try { parsed.value = kind.value === 'todo' ? parseSmartDate(subject.value) : null } catch { parsed.value = null }
 }
 
+/* ---------- dictation ---------- */
+const listening = computed(() => speech.listening && speech.listener === inputEl.value)
+function onMic() {
+  if (speech.listening && !listening.value) stopDictation()
+  else toggleDictation(inputEl.value)
+}
+
+/* ---------- due date + time for the captured task ---------- */
+/* the panel follows the app's convention: the DAY lives in due_date and the
+   time of day lives in reminder_date (the same split the planned view's add
+   bar and the natural-language parser use) */
+const dueOpen = ref(false)
+const dueDate = ref('')      // yyyy-mm-dd
+const dueTime = ref('')      // HH:MM
+const dueSet = computed(() => !!dueDate.value)
+/* once the user touched the time field it is theirs — a later day change
+   must not put a time back */
+const timeTouched = ref(false)
+
+function localYMD(offset = 0) {
+  const d = new Date()
+  d.setDate(d.getDate() + offset)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+/** pick a day and give it a sensible deadline time (unless one was set) */
+function applyDueDay(day) {
+  dueDate.value = day
+  if (!timeTouched.value && !dueTime.value) dueTime.value = '09:00'
+}
+function pickDue(offset) { applyDueDay(localYMD(offset)) }
+function clearDue() {
+  dueDate.value = ''
+  dueTime.value = ''
+  timeTouched.value = false
+  dueOpen.value = false
+}
+function onDueOutside(e) {
+  if (!dueOpen.value) return
+  if (e.target.closest('.qdue-anchor')) return
+  dueOpen.value = false
+}
+onMounted(() => document.addEventListener('click', onDueOutside))
+onBeforeUnmount(() => document.removeEventListener('click', onDueOutside))
+
+/** the chosen deadline as "12月5日 15:30" (or without the time) */
+const dueLabel = computed(() => {
+  if (!dueDate.value) return ''
+  const lang = navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US'
+  const [y, m, d] = dueDate.value.split('-').map(Number)
+  const date = new Date(y, m - 1, d).toLocaleDateString(lang, { month: 'short', day: 'numeric' })
+  return dueTime.value ? `${date} ${dueTime.value}` : date
+})
+
+/** the local HH:MM of an ISO timestamp (the parser hands out UTC strings) */
+function isoToHHMM(iso) {
+  const d = new Date(iso)
+  if (!iso || Number.isNaN(d.getTime())) return ''
+  const p = (n) => String(n).padStart(2, '0')
+  return `${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+/** the deadline of the task that is about to be created */
+function resolveDue() {
+  const picked = dueDate.value
+  if (picked) {
+    // an explicit pick wins completely — including "no time at all"
+    return { day: picked, time: dueTime.value }
+  }
+  // otherwise the natural-language parser decides; with no date in the title
+  // the task is due today (i.e. before the next midnight)
+  const time = parsed.value?.reminder ? isoToHHMM(parsed.value.reminder) : ''
+  return { day: parsed.value?.dueDate || localYMD(), time }
+}
+
+/** the deadline as shown to the user: "今天截止" / "今天 15:30" / "12月5日" */
+function dueSummary(day, time) {
+  if (!day) return ''
+  const today = localYMD()
+  if (day === today) return time ? `${t('task.today')} ${time}` : t('quick.dueToday')
+  if (day === localYMD(1)) return time ? `${t('task.tomorrow')} ${time}` : t('quick.dueTomorrow')
+  const lang = navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US'
+  const [y, m, d] = day.split('-').map(Number)
+  const date = new Date(y, m - 1, d).toLocaleDateString(lang, { month: 'short', day: 'numeric' })
+  return time ? `${date} ${time}` : date
+}
+
 const hint = computed(() => {
-  if (kind.value !== 'todo' || !parsed.value?.dueDate) return ''
+  if (kind.value !== 'todo') return ''
+  // an explicitly picked deadline always wins over the parsed one
+  if (dueDate.value) return '📅 ' + dueLabel.value
+  if (!parsed.value?.dueDate) return ''
   const lang = navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US'
   const d = new Date(parsed.value.dueDate + 'T00:00:00')
   return '📅 ' + d.toLocaleDateString(lang, { month: 'short', day: 'numeric' }) +
     (parsed.value.reminder ? ' ⏰' : '')
 })
+
+/* ---------- the small "created" toast ---------- */
+const toasts = ref([])
+function pushToast(text) {
+  const id = Math.random().toString(36).slice(2)
+  toasts.value.push({ id, text })
+  setTimeout(() => {
+    const one = toasts.value.find((x) => x.id === id)
+    if (one) one.leaving = true
+    setTimeout(() => { toasts.value = toasts.value.filter((x) => x.id !== id) }, 220)
+  }, 2200)
+}
 
 const noteFilter = ref('')
 function secStyle(key) {
@@ -155,9 +257,34 @@ async function add(e) {
   if (e && (e.isComposing || e.keyCode === 229)) return // IME composition Enter
   const v = subject.value.trim()
   if (!v) return
-  await window.api.quickAdd({ kind: kind.value, subject: v })
+  const payload = { kind: kind.value, subject: v }
+  let due = null
+  if (kind.value === 'todo') {
+    // a task without a deadline is due today — it must not silently vanish
+    // from the planned list
+    due = resolveDue()
+    payload.due_date = due.day
+    payload.due_has_time = due.time ? 1 : 0
+    if (due.time) {
+      const [y, m, d] = due.day.split('-').map(Number)
+      const [hh, mm] = due.time.split(':').map(Number)
+      payload.reminder_date = new Date(y, m - 1, d, hh || 0, mm || 0, 0).toISOString()
+    }
+  }
+  await window.api.quickAdd(payload)
+  // a light confirmation — the to-do also carries its deadline, and a task
+  // that is due today joins "我的一天" as well
+  if (kind.value === 'todo') {
+    let text = `${t('quick.todoAdded')} · ${dueSummary(due.day, due.time)}`
+    if (due.day === localYMD()) text += ` · ${t('quick.inMyDay')}`
+    pushToast(text)
+  } else pushToast(t('quick.noteAdded'))
   subject.value = ''
   parsed.value = null
+  dueDate.value = ''
+  dueTime.value = ''
+  timeTouched.value = false
+  dueOpen.value = false
   data.value = await window.api.quickData()
   focusInput()
 }
@@ -279,12 +406,56 @@ onMounted(async () => {
         @compositionend="onInput"
         @keydown.esc="closePanel"
       />
+      <!-- deadline picker (to-dos only) -->
+      <div v-if="kind === 'todo'" class="qdue-anchor">
+        <button
+          class="qdue-btn"
+          :class="{ on: dueSet }"
+          :aria-label="t('quick.due')"
+          :title="dueSet ? dueLabel : t('quick.due')"
+          :aria-expanded="dueOpen"
+          @click="dueOpen = !dueOpen"
+        >
+          <CalendarClock :size="15" />
+        </button>
+        <div v-if="dueOpen" class="popover qdue-pop" @click.stop>
+          <div class="pop-label">{{ t('quick.due') }}</div>
+          <div class="qd-presets">
+            <button class="qd-chip" @click="pickDue(0)">{{ t('task.today') }}</button>
+            <button class="qd-chip" @click="pickDue(1)">{{ t('task.tomorrow') }}</button>
+            <button class="qd-chip" @click="pickDue(7)">{{ t('task.nextWeek') }}</button>
+          </div>
+          <div class="qd-row">
+            <label class="qd-field">
+              <CalendarDays :size="12" />
+              <input v-model="dueDate" type="date" class="qd-input" :aria-label="t('task.due')" @change="applyDueDay(dueDate)" />
+            </label>
+            <label class="qd-field">
+              <Clock :size="12" />
+              <input v-model="dueTime" type="time" class="qd-input" :aria-label="t('task.reminder')" @input="timeTouched = true" />
+            </label>
+          </div>
+          <button v-if="dueSet" class="qd-clear" @click="clearDue">{{ t('quick.dueClear') }}</button>
+          <div v-else class="qd-hint">{{ t('quick.dueHint') }}</div>
+        </div>
+      </div>
+      <!-- dictation: the words land in the input -->
+      <button
+        class="qmic-btn"
+        :class="{ on: listening }"
+        :style="{ '--lv': speech.level.toFixed(2) }"
+        :disabled="!speech.iatConfigured"
+        :aria-label="listening ? t('speech.stopDictation') : t('speech.dictate')"
+        :title="speech.iatConfigured ? (listening ? t('speech.stopDictation') : t('speech.dictate')) : t('speech.errNoRecognitionKeys')"
+        @click="onMic"
+      ><Mic :size="15" /></button>
       <button class="qadd-btn" :class="{ on: subject.trim() }" :aria-label="t('quick.add')" @click="add">
         <Plus :size="16" />
       </button>
     </div>
     <div class="qhint-row">
-      <span v-if="hint" class="qhint">{{ hint }}</span>
+      <span v-if="listening" class="qhint speech-draft">{{ speech.draft || t('speech.listening') }}</span>
+      <span v-else-if="hint" class="qhint">{{ hint }}</span>
       <span v-else class="qhint dim">{{ kind === 'todo' ? t('add.hint') : t('quick.placeholderNote') }}</span>
     </div>
 
@@ -359,6 +530,13 @@ onMounted(async () => {
     <button class="qfoot" @click="openMainWin">
       {{ t('quick.openApp') }} <ArrowRight :size="14" />
     </button>
+
+    <!-- the "created" confirmation -->
+    <div class="qtoast-wrap">
+      <div v-for="one in toasts" :key="one.id" class="qtoast" :class="{ leaving: one.leaving }">
+        <Check :size="12" /> {{ one.text }}
+      </div>
+    </div>
   </div>
 </template>
 
@@ -373,6 +551,7 @@ onMounted(async () => {
   overflow: hidden;
   box-shadow: var(--shadow-pop);
   margin: 6px;
+  position: relative;
 }
 .qhead {
   display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px;
@@ -483,6 +662,118 @@ onMounted(async () => {
 }
 .qadd-btn.on { background: var(--accent); color: var(--fg-on-accent); }
 .qadd-btn:active { transform: scale(0.94); }
+
+/* the microphone: it turns red while it listens and breathes with the voice */
+.qmic-btn {
+  width: 28px; height: 28px;
+  border: none; border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg-tertiary);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background var(--t-fast), color var(--t-fast), transform var(--t-fast);
+  flex-shrink: 0;
+  position: relative;
+}
+.qmic-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--fg-text); }
+.qmic-btn:disabled { opacity: 0.35; cursor: default; }
+.qmic-btn.on { color: #fff; background: var(--danger); }
+.qmic-btn.on svg { transform: scale(calc(1 + var(--lv, 0) * 0.12)); }
+.qmic-btn:active { transform: scale(0.94); }
+
+/* deadline picker (to-dos only) — a clock button next to the add button
+   opens a small popover with a date and a time field */
+.qdue-anchor { position: relative; display: flex; flex-shrink: 0; }
+.qdue-btn {
+  width: 28px; height: 28px;
+  padding: 0;
+  border: none; border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg-tertiary);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.qdue-btn:hover { background: var(--bg-hover); color: var(--fg-secondary); }
+.qdue-btn.on { background: var(--accent-soft); color: var(--accent); }
+.qdue-pop {
+  /* the quick panel does NOT load app.css, so the popover shell is
+     defined here instead of relying on the global .popover rule */
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 100;
+  min-width: 240px;
+  padding: 8px;
+  background: var(--bg-popover);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop);
+  animation: qdue-in var(--t-fast) var(--ease);
+}
+@keyframes qdue-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.qdue-pop .pop-label {
+  padding: 4px 4px 6px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--fg-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.qd-presets { display: flex; gap: 4px; padding: 2px 2px 8px; }
+.qd-chip {
+  flex: 1;
+  padding: 5px 6px;
+  border: none; border-radius: var(--r-sm);
+  background: var(--bg-hover);
+  color: var(--fg-secondary);
+  font-size: var(--fs-xs);
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.qd-chip:hover { background: var(--accent); color: var(--fg-on-accent); }
+.qd-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.qd-field {
+  display: inline-flex; align-items: center; gap: 4px;
+  flex: 1 1 104px; min-width: 0;
+  padding: 4px 7px;
+  border-radius: var(--r-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--fg-secondary);
+}
+.qd-field:focus-within { border-color: var(--accent); color: var(--accent); }
+.qd-input {
+  border: none; outline: none; background: transparent;
+  font-size: var(--fs-xs); color: var(--fg-text);
+  font-family: inherit;
+  width: 100%; min-width: 0;
+}
+.qd-input::-webkit-calendar-picker-indicator { opacity: 0.45; cursor: pointer; }
+.qd-field:hover ::-webkit-calendar-picker-indicator { opacity: 0.8; }
+.qd-clear {
+  margin-top: 8px;
+  width: 100%;
+  padding: 5px;
+  border: none; border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg-tertiary);
+  font-size: var(--fs-xs);
+  font-family: inherit;
+  cursor: pointer;
+}
+.qd-clear:hover { background: var(--bg-hover); color: var(--danger); }
+.qd-hint {
+  margin-top: 8px;
+  padding: 0 2px;
+  font-size: var(--fs-xs);
+  color: var(--fg-tertiary);
+  line-height: 1.5;
+}
 
 .qhint-row { display: flex; align-items: center; padding: 5px 14px 2px; min-height: 20px; }
 .qhint { font-size: var(--fs-xs); color: var(--accent); font-weight: 500; }
@@ -728,4 +1019,38 @@ onMounted(async () => {
   flex-shrink: 0;
 }
 .qfoot:hover { background: var(--accent); color: var(--fg-on-accent); }
+
+/* ---------- the "created" confirmation ---------- */
+.qtoast-wrap {
+  position: absolute;
+  left: 0; right: 0;
+  bottom: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 50;
+}
+.qtoast {
+  display: inline-flex; align-items: center; gap: 5px;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border-radius: var(--r-full);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-pop);
+  color: var(--fg-text);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: qtoast-in var(--t-fast) var(--ease);
+}
+.qtoast svg { color: var(--success); flex-shrink: 0; }
+.qtoast.leaving { opacity: 0; transform: translateY(6px); transition: opacity 200ms var(--ease), transform 200ms var(--ease); }
+@keyframes qtoast-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
 </style>

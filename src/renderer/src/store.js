@@ -281,6 +281,17 @@ export async function updateNote(id, fields) {
   return r
 }
 
+/**
+ * The name shown for a note.
+ *
+ * An untitled note must never fall back to its raw content — the content is
+ * HTML, so the delete dialog used to show a tag like `<div style="color: r…`.
+ */
+export function noteDisplayName(note) {
+  const title = String(note?.title || '').trim()
+  return title || t('note.untitled')
+}
+
 export async function deleteNote(note) {
   const snapshot = { ...note }
   await window.api.notes.remove(note.id)
@@ -294,6 +305,15 @@ export async function deleteNote(note) {
 }
 
 const NOTE_COLORS = ['yellow', 'green', 'blue', 'pink', 'purple', 'orange']
+/** the representative colour of every note colour (the pickers use it) */
+export const NOTE_COLOR_HEX = {
+  yellow: '#e8b93c',
+  green: '#3cb371',
+  blue: '#4a7bf7',
+  pink: '#e464a8',
+  purple: '#a06ee2',
+  orange: '#e6913a'
+}
 export function pickNoteColor() {
   return NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)]
 }

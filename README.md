@@ -22,6 +22,8 @@ Tomatodo 是一个面向个人日常的待办与便签桌面应用：待办、�
 
 - **数据 100% 本地**：无账号、无遥测，SQLite（WAL）+ 每条便签一个 RTF 文档
 - **每条便签 = 一个 RTF 文档**：富文本与图片在 Word / Pages / Curiota 之间自由粘贴
+- **便签支持 Markdown 与公式**：打字即转换（标题 / 列表 / 任务 / 引用 / 代码块 / 公式），粘贴的 Markdown 直接成排版好的正文
+- **语音输入与朗读（讯飞）**：说话成文字，或把选中的文字念出来；凭据自己填，只存在本机
 - **桌面小组件（macOS）**：今日待办 / 已计划 / 便签三块，实时数据，勾选即完成
 - **定时备份 + 一键恢复**：所有待办（JSON）+ 全部便签 RTF 打成一个 zip，按天/工作日/每周自动覆盖
 - 原创实现：仅借鉴功能行为，不含任何第三方应用的代码或素材
@@ -40,10 +42,22 @@ Tomatodo 是一个面向个人日常的待办与便签桌面应用：待办、�
 - 便签墙六色穿插，置顶、搜索、独立便签弹窗（可拖拽、可缩放、位置记忆）
 - 富文本粘贴：HTML / RTF（含 GBK 中文转义与内嵌图片）/ 截图，通通吃得下
 - 每条便签在磁盘上就是一个 RTF 文档；缺失的文档启动时自动重建，删除便签会同步删除文档
-- 侧栏列出纯文本预览
+- 侧栏与卡片列出预览，**公式按公式的样子渲染**（不是 LaTeX 源码）
+- **Markdown 快捷输入**：行首写 `# ` / `- ` / `1. ` / `- [ ] ` / `> ` / ` ``` ` / `--- ` 再按空格或回车，立刻变成标题、列表、任务清单、引用、代码块与分割线
+- 行内语法写完即生效：`**粗体**` `*斜体*` `~~删除线~~` `` `行内代码` `` `==高亮==` `[文字](链接)` `\*`（转义）
+- **数学公式**：`$…$` 行内、`$$…$$` 独立成行，KaTeX 渲染；双击公式可编辑，**右击公式可以删除**
+- **粘贴 Markdown 直接成排版好的正文**（从 ChatGPT、豆包、文档里复制的 Markdown 也能识别）
+- 代码块是**一整块**（多行共用一个灰色卡片），导出到 Word 也是带底纹的一段
+
+**语音（讯飞）**
+- 便签编辑器与**菜单栏快速记录**都能语音输入：说话成文字，识别过程有计时与音量提示
+- 「朗读」按钮把选中的文字（或整条便签）念出来，读到哪句高亮哪句
+- **凭据自己填**：设置 → 语音，分别填「语音听写」与「语音合成」两个应用的 APPID / APIKey / APISecret，可一键测试连接
+- 凭据只保存在本机、只在主进程里使用，**不随安装包分发**
 
 **菜单栏快速记录**
-- 左键点击菜单栏番茄图标即弹出：待办 / 便签双通道速记
+- 左键点击菜单栏番茄图标即弹出：待办 / 便签双通道速记（面板打开时宽 400）
+- **语音输入**：输入框旁的麦克风按钮，说完的话直接落进输入框
 - 行内展开查看详情、勾选即完成（与点击展开手势隔离）、便签筛选
 - 窗口尺寸自由调节（拖拽边缘），大小与位置都记忆
 - 标题栏内嵌一张番茄钟小卡片：番茄 logo + 倒计时 + 启停按钮，点「开始」直接切到极简番茄卡片
@@ -81,9 +95,21 @@ Tomatodo 是一个面向个人日常的待办与便签桌面应用：待办、�
 
 ![便签](docs/screenshot-notes.png)
 
+### 便签里的 Markdown 与公式
+
+打字即转换：`# ` 标题、`- ` 列表、`- [ ] ` 任务清单、`> ` 引用、` ``` ` 代码块、`$$…$$` 公式。预览里公式也是公式的样子。
+
+![便签 Markdown](docs/screenshot-note-markdown.png)
+
+### 语音输入与朗读（讯飞）
+
+凭据自己填（设置 → 语音），只存在本机；便签与快速记录都能说话成文字，也能把选中的文字念出来。
+
+![语音设置](docs/screenshot-speech.png)
+
 ### 菜单栏快速记录
 
-免切窗口随手记：标题栏里直接启停番茄钟，行内展开看详情，勾选圆圈直接完成。
+免切窗口随手记：标题栏里直接启停番茄钟，行内展开看详情，勾选圆圈直接完成，输入框旁的麦克风直接说话成文字。
 
 ![快速记录](docs/screenshot-quick.png)
 
@@ -125,17 +151,25 @@ src/
 │  ├─ zip-read.js         零依赖 ZIP 读取器（备份还原用）
 │  ├─ pomodoro.js         番茄钟（主进程计时）
 │  ├─ weather.js          Open-Meteo 天气（30 分钟缓存 + 极端天气预警）
+│  ├─ speech.js           讯飞语音客户端（听写 + 合成，密钥只在主进程）
 │  └─ reminders.js        提醒轮询
 ├─ preload/index.js     contextBridge 白名单 API
 ├─ renderer/            Vue 3 界面
 │  └─ components/         TaskListView / TaskRow / NotesView / NotePopup
 │                          WeatherPanel / QuickApp / PomodoroFocus
-│                          SettingsModal …
+│                          SettingsModal / RichToolbar …
 └─ shared/              前后端共享
    ├─ rtf.js              自研 RTF 引擎（读写、图片内嵌、GBK 解码）
    ├─ nlp.js              中文自然语言日期解析
    ├─ recurrence.js       重复任务派生
    └─ i18n-mini.js        中英双语
+renderer/src/lib/
+   ├─ markdown-rules.js   Markdown 输入规则（打字即转换）
+   ├─ markdown-paste.js   粘贴的 Markdown → 富文本
+   ├─ math.js             KaTeX 公式（渲染、扫描、插入）
+   ├─ preview.js          便签预览（公式按公式渲染）
+   ├─ speech.js           语音状态（听写 / 朗读）
+   └─ flatten-html.js     保存时压平编辑器的嵌套包装
 widget/                 macOS WidgetKit 扩展（Swift）
 ├─ TomatodoWidget/       扩展源码（3 个组件 + 本地数据通道）
 └─ generate-project.mjs  手写 .pbxproj（无需 xcodegen）
@@ -145,6 +179,9 @@ scripts/
 ├─ bundle-widget.mjs     把扩展塞进 App 的 Contents/PlugIns
 ├─ after-pack.js         打包后给 .appex 单独签名（带沙盒 + network.client）
 ├─ test-rtf.mjs          RTF 引擎回归测试
+├─ test-markdown.mjs     便签保存的标记结构回归测试
+├─ test-markdown-live.mjs Markdown 规则的真实键事件回归（需先 build）
+├─ test-undef.mjs        未声明变量检查（TypeScript 编译器读 JS）
 ├─ test-counts.mjs       智能列表计数对账
 ├─ test-weather.mjs      极端天气预警与去重测试
 ├─ test-backup.mjs       备份与删除联动测试
@@ -178,7 +215,8 @@ npm run dev            # 开发模式
 npm run build          # 构建到 out/
 npm run dist           # 打包：macOS dmg / Windows portable + zip
 
-npm test               # RTF 引擎 + 计数对账（离线）
+npm test               # 未声明变量 + RTF + 便签标记 + 计数对账（离线）
+npm run test:markdown-live  # Markdown 规则的真实键事件回归（先 npm run build）
 npm run test:backup    # 备份引擎（需要 Electron）
 npm run test:restore   # 备份还原端到端
 npm run test:weather   # 极端天气预警
@@ -224,6 +262,8 @@ Tomatodo-backup.zip
 **天气不显示？** 首次加载需要网络（Open-Meteo，免 Key）；可在设置 → Weather 中切换手动城市，或直接填城市名搜索。
 
 **番茄钟不跟着窗口走？** 计时跑在主进程里，窗口隐藏或切到极简卡片都不会走偏。
+
+**语音功能用不了？** 设置 → 语音 里还没有填讯飞凭据：在讯飞开放平台分别申请「语音听写」和「语音合成」两个应用，把各自的 APPID / APIKey / APISecret 填进来，点「测试连接」验证。凭据只存在你的电脑上，不会随安装包分发。语音输入还需要 macOS 的麦克风权限（设置 → 语音 → 打开系统设置）。
 
 **换电脑迁移？** 拷贝整个数据目录，或用「导出数据 (JSON)」+ 便签目录一起打包；定时备份的 zip 就是完整的可迁移快照。
 

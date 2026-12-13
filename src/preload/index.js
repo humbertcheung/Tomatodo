@@ -129,5 +129,20 @@ contextBridge.exposeInMainWorld('api', {
   backupRun: () => ipcRenderer.invoke('backup:run'),
   backupOpen: () => ipcRenderer.invoke('backup:open'),
   backupRestore: () => ipcRenderer.invoke('backup:restore'),
-  notesOpenDir: () => ipcRenderer.invoke('notes:openDir')
+  notesOpenDir: () => ipcRenderer.invoke('notes:openDir'),
+  // speech (讯飞): the keys stay in the main process — only audio and text cross
+  speech: {
+    status: () => ipcRenderer.invoke('speech:status'),
+    ttsStart: (opts) => ipcRenderer.invoke('speech:tts:start', opts),
+    ttsStop: (id) => ipcRenderer.invoke('speech:tts:stop', id),
+    iatStart: () => ipcRenderer.invoke('speech:iat:start'),
+    iatFrame: (id, pcm) => ipcRenderer.invoke('speech:iat:frame', id, pcm),
+    iatEnd: (id) => ipcRenderer.invoke('speech:iat:end', id),
+    iatCancel: (id) => ipcRenderer.invoke('speech:iat:cancel', id),
+    test: () => ipcRenderer.invoke('speech:test'),
+    testIat: () => ipcRenderer.invoke('speech:test:iat'),
+    onTtsEvent: on('speech:tts:event'),
+    onIatEvent: on('speech:iat:event')
+  },
+  openMicSettings: () => ipcRenderer.invoke('app:openMicSettings')
 })

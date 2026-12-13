@@ -453,6 +453,35 @@ function todayLocalISO() {
   return `${y}-${m}-${day}`
 }
 
+/**
+ * 「我的一天」 membership.
+ *
+ * `my_day_date` is the day a task was PLANNED for. It is never rewritten
+ * automatically, so the plan history stays intact (and the recurrence chain
+ * — which compares my_day_date with the due date — keeps working).
+ *
+ * A task planned for an earlier day that is still open is CARRIED OVER into
+ * today's list instead of silently disappearing at midnight; it is marked as
+ * 顺延 so the age stays visible. Completed tasks leave the list again, so
+ * the history never piles up. Turning the carry-over off restores the
+ * "My Day resets every morning" behaviour.
+ */
+function myDayCarryOver() {
+  return getSetting('mydayCarryOver', true) !== false
+}
+
+/** the rows that belong to 「我的一天」 right now */
+function myDayWhere(today) {
+  if (!myDayCarryOver()) return `t.my_day_date = '${today}'`
+  return `(t.my_day_date = '${today}' OR (t.my_day_date < '${today}' AND t.status != 'completed'))`
+}
+
+/** the same rule for the counters (the task is already known to be open) */
+function myDayCountWhere(today) {
+  if (!myDayCarryOver()) return `my_day_date = '${today}'`
+  return `(my_day_date = '${today}' OR my_day_date < '${today}')`
+}
+
 export function querySmartList(kind, { sort_type = 'position', sort_dir = 'asc', include_completed = 0 } = {}) {
   const dir = String(sort_dir).toLowerCase() === 'desc' ? 'DESC' : 'ASC'
   const select = `SELECT t.*, l.name AS list_name, l.theme AS list_theme
@@ -464,7 +493,7 @@ export function querySmartList(kind, { sort_type = 'position', sort_dir = 'asc',
   let sql
   switch (kind) {
     case 'myday':
-      sql = `${select} WHERE t.my_day_date = '${today}'`
+      sql = `${select} WHERE ${myDayWhere(today)}`
       break
     case 'important':
       sql = `${select} WHERE t.importance = 'important'`
@@ -484,7 +513,11 @@ export function querySmartList(kind, { sort_type = 'position', sort_dir = 'asc',
     default:
       return []
   }
-  if (canInclude) sql += ' ORDER BY (t.status = \'completed\') ASC, ' + orderClause(sort_type, dir).replace(/^ORDER BY /, '')
+  if (kind === 'myday') {
+    // today's tasks lead the list, the carried-over ones follow
+    sql += ` ORDER BY (t.status = 'completed') ASC, (t.my_day_date < '${today}') ASC, `
+      + orderClause(sort_type, dir).replace(/^ORDER BY /, '')
+  } else if (canInclude) sql += ' ORDER BY (t.status = \'completed\') ASC, ' + orderClause(sort_type, dir).replace(/^ORDER BY /, '')
   else sql += ' ' + orderClause(sort_type, dir)
   return all(sql)
 }
@@ -527,7 +560,7 @@ export function overviewForTray() {
   const today = todayLocalISO()
   const r = get(
     `SELECT
-       SUM(CASE WHEN status='notCompleted' AND my_day_date = '${today}' THEN 1 ELSE 0 END) AS myday,
+       SUM(CASE WHEN status='notCompleted' AND ${myDayCountWhere(today)} THEN 1 ELSE 0 END) AS myday,
        SUM(CASE WHEN status='notCompleted' AND due_date IS NOT NULL AND due_date <= '${today}' THEN 1 ELSE 0 END) AS due,
        SUM(CASE WHEN status='notCompleted' THEN 1 ELSE 0 END) AS open
      FROM tasks`

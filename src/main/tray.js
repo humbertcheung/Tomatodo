@@ -234,6 +234,8 @@ function rememberQuickPos() {
 }
 
 /** the user-resized panel size is persisted the same way as its position */
+/** the width the panel opens with — the capture row is made for it */
+const QUICK_WIDTH = 400
 const QUICK_MIN = { w: 360, h: 400 }
 const QUICK_MAX = { w: 800, h: 1400 }
 let quickSizeSaveTimer = null
@@ -259,7 +261,7 @@ function applyQuickPin() {
 function ensureQuickWindow() {
   if (quickWin && !quickWin.isDestroyed()) return quickWin
   quickWin = new BrowserWindow({
-    width: 400,
+    width: QUICK_WIDTH,
     height: 520,
     minWidth: QUICK_MIN.w,
     minHeight: QUICK_MIN.h,
@@ -315,13 +317,16 @@ export function showQuickPanel(forceAdd = false) {
   const win = ensureQuickWindow()
   const display = screen.getPrimaryDisplay()
   const wa = display.workArea
-  // reopen at the user-resized size (default: 400 × half of the work area),
-  // clamped into the CURRENT work area so a smaller display can't crop it
+  // The panel opens 400 wide — the width the capture row (with the
+  // microphone) is made for. A width the user chose HIMSELF (wider) is
+  // kept; a narrower one is not — the panel would cut the row off. The
+  // height is the user's own, clamped into the CURRENT work area so a
+  // smaller display can't crop it.
   const saved = getSetting('quickPanelSize', null)
   const maxW = Math.min(QUICK_MAX.w, wa.width - 16)
   const maxH = Math.min(QUICK_MAX.h, wa.height - 12)
   const clamp = (v, lo, hi) => Math.round(Math.min(Math.max(v, lo), Math.max(lo, hi)))
-  const w = clamp(saved?.w || 400, QUICK_MIN.w, maxW)
+  const w = clamp(Math.max(saved?.w || 0, QUICK_WIDTH), QUICK_WIDTH, maxW)
   const h = clamp(saved?.h || Math.min(560, Math.floor(wa.height * 0.5)), QUICK_MIN.h, maxH)
   win.setSize(w, h, false)
 
@@ -361,6 +366,30 @@ export function openMainWindow() {
   }
 }
 
+/**
+ * Tasks captured from the quick panel, newest first.
+ *
+ * The panel's planned list is otherwise sorted by due date, which would
+ * bury a freshly captured task among the older ones of the same day.
+ * Keeping the ids in memory (they are only needed while the panel is in
+ * use) lets the newest capture sit on top without touching the task
+ * order the rest of the app relies on.
+ */
+const panelTaskIds = []
+const PANEL_TASK_MEMORY = 30
+function rememberPanelTask(id) {
+  if (!id) return
+  const i = panelTaskIds.indexOf(id)
+  if (i >= 0) panelTaskIds.splice(i, 1)
+  panelTaskIds.unshift(id)
+  if (panelTaskIds.length > PANEL_TASK_MEMORY) panelTaskIds.length = PANEL_TASK_MEMORY
+}
+/** 0 = newest capture, Infinity = not captured from the panel */
+function panelRank(id) {
+  const i = panelTaskIds.indexOf(id)
+  return i === -1 ? Infinity : i
+}
+
 async function quickAddFromPanel(payload) {
   if (!payload || !String(payload.subject || '').trim()) return null
   if (payload.kind === 'note') {
@@ -374,12 +403,25 @@ async function quickAddFromPanel(payload) {
     return note
   }
   const s = parseSmartDate(payload.subject || '')
+  // a deadline picked in the panel wins over the parsed one — and the parsed
+  // reminder belongs to the parsed day, so it must not leak onto another one
+  const explicitDate = payload.due_date || null
+  const today = localYMD()
+  // no deadline at all → due today (the same default the panel shows)
+  const dueYmd = explicitDate || s.dueDate || today
   const task = createTask({
     list_id: ensureInboxId(),
     subject: payload.subject,
-    due_date: payload.due_date || s.dueDate,
-    reminder_date: payload.reminder_date || s.reminder
+    due_date: dueYmd,
+    // A task that is due today is on today's plate — it has to show up in
+    // "我的一天", otherwise it would only ever be found under 已计划 / 未完成.
+    my_day_date: dueYmd === today ? today : null,
+    due_has_time: payload.due_has_time ? 1 : 0,
+    reminder_date: payload.reminder_date || (explicitDate ? null : s.reminder)
   })
+  // the task just captured from the panel floats to the top of the
+  // panel's "已计划" list, so the user sees it right away
+  rememberPanelTask(task.id)
   refreshTrayMenu()
   updateTrayTitle()
   const w = mainWindowRef()
@@ -390,10 +432,13 @@ async function quickAddFromPanel(payload) {
 function buildQuickData() {
   const ov = overviewForTray()
   // "已计划": every task that has a due date / reminder, sorted by due date
-  // (undated ones last, today first)
+  // (undated ones last, today first) — but a task captured from the panel
+  // always leads the list
   const planned = querySmartList('planned', {})
     .filter((x) => x.status !== 'completed')
     .sort((a, b) => {
+      const pa = panelRank(a.id), pb = panelRank(b.id)
+      if (pa !== pb) return pa - pb
       const ad = a.due_date || a.reminder_date || '9999-12-31'
       const bd = b.due_date || b.reminder_date || '9999-12-31'
       if (ad !== bd) return ad < bd ? -1 : 1

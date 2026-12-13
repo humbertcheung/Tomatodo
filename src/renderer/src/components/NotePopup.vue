@@ -5,19 +5,42 @@
  * with image paste; delete included. Original implementation.
  */
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { state, updateNote, deleteNote, askConfirm, toast } from '../store'
+import { state, updateNote, deleteNote, askConfirm, toast, noteDisplayName, NOTE_COLORS, NOTE_COLOR_HEX } from '../store'
 import { t } from '../i18n'
 import { copyStyle, pasteStyle } from '../lib/formatpainter'
-import { X, Trash2 } from 'lucide-vue-next'
+import { handleEditorShortcuts, copySelection, resetFormat } from '../lib/editor-tools'
+import { renderMathIn } from '../lib/math'
+import { MATH_CLASS } from '../lib/math'
+import { handleMarkdownKeydown, handleMarkdownInput, handleMarkdownCompositionEnd, commitInline, syncTaskBox, cleanMarkdownHtml, mergeCodeBlocks } from '../lib/markdown-rules'
+import { tryMarkdownPaste } from '../lib/markdown-paste'
+import { speech, cancelDictation, stopSpeech } from '../lib/speech'
+import { useImageTools } from '../lib/image-tools'
+import RichToolbar from './RichToolbar.vue'
+import ImageLightbox from './ImageLightbox.vue'
+import { X, Trash2, Copy } from 'lucide-vue-next'
 
 const note = computed(() => state.notes.find((n) => n.id === state.notePopupId))
 const title = ref('')
 const editor = ref(null)
 let saveTimer = null
 let dragState = null
+const toolbarRef = ref(null)
 
 const pos = ref({ x: 140, y: 90 })
 const size = ref({ w: 320, h: 260 })
+
+// image selection, resizing and the big preview.
+// The refs are destructured on purpose: a ref nested inside a plain object
+// is NOT unwrapped in the template — only top-level bindings are.
+const {
+  handle: imgHandle,
+  preview: imgPreview,
+  onEditorMouseDown: onImgMouseDown,
+  onEditorDblClick: onImgDblClick,
+  onResizeDown: onImgResizeDown,
+  onScroll: onImgScroll,
+  closePreview
+} = useImageTools(editor)
 let resizeState = null
 
 // per-note window geometry is persisted so size/position survive reopening
@@ -87,10 +110,26 @@ function loadContent() {
   const c = note.value.content || ''
   nextTick(() => {
     if (!editor.value) return
-    if (/<[a-z][\s\S]*>/i.test(c)) editor.value.innerHTML = c
+    // a code block is one card — the lines of an older note are joined
+    if (/<[a-z][\s\S]*>/i.test(c)) editor.value.innerHTML = mergeCodeBlocks(c)
     else editor.value.textContent = c
+    // the formulas are rendered with KaTeX
+    renderMathIn(editor.value)
   })
 }
+
+/* The window's top bar is an `-webkit-app-region: drag` area, and a drag
+   region swallows every pointer event that lands on it — whatever is
+   painted on top. So a sticky that is parked against the top edge would
+   lose its drag handle and its close button: the whole app window would
+   move instead. While the sticky overlaps that band the window's chrome
+   is therefore taken out of the drag region. */
+const CHROME_BAND = 52          // the top bar (and the traffic lights) height
+function syncChromeGuard() {
+  const overlaps = !!state.notePopupId && pos.value.y < CHROME_BAND
+  document.documentElement.classList.toggle('sticky-on-chrome', overlaps)
+}
+watch([() => state.notePopupId, () => pos.value.y], syncChromeGuard, { immediate: true })
 
 watch(() => state.notePopupId, (id) => {
   if (id) {
@@ -101,32 +140,97 @@ watch(() => state.notePopupId, (id) => {
   }
 }, { immediate: true })
 
-watch(() => note.value?.content, () => {
-  // external updates (right panel edits) sync into the popup
-  if (note.value && editor.value && document.activeElement !== editor.value) {
-    const c = note.value.content || ''
-    if (/<[a-z][\s\S]*>/i.test(c)) editor.value.innerHTML = c
-    else editor.value.textContent = c
-  }
+watch(() => note.value?.content, (c) => {
+  // external updates (the right panel or another window) sync into the popup
+  if (!note.value || !editor.value) return
+  const html = c || ''
+  // our own save already put the very same markup in place — rewriting it
+  // would only reset the selection and the scroll position
+  if (editor.value.innerHTML === html) return
+  // … and not while the caret is in use (in the editor, or in the formula
+  // popover that is about to insert at the caret)
+  if (document.activeElement === editor.value) return
+  if (toolbarRef.value?.popoverOpen?.()) return
+  editor.value.innerHTML = html
 })
+
+/** markdown turns into formatting as it is typed (the setting can turn it off) */
+const markdownOn = () => state.settings.markdownInput !== false
+function onEditorInput(e) {
+  handleMarkdownInput(e, editor.value, { enabled: markdownOn(), openMath: (o) => toolbarRef.value?.newMath(o) })
+  scheduleSave()
+}
+/** text an input method commits can end a formula / underscore pair in front of it (`$x$，`) */
+function onEditorCompositionEnd(e) {
+  if (handleMarkdownCompositionEnd(e, editor.value, { enabled: markdownOn() })) scheduleSave()
+}
+/** a formula / an underscore pair waiting behind the caret is finished when the editor is left */
+function onEditorBlur() { commitInline(editor.value) }
+/** a task checkbox's state must reach the saved markup; ⌘-click opens a link */
+function onEditorClick(e) {
+  if (syncTaskBox(e.target, editor.value)) { scheduleSave(); return }
+  const link = e.target?.closest?.('a[href]')
+  if (link && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault()
+    window.api.openExternal(link.getAttribute('href'))
+  }
+}
+function onEditorChange(e) {
+  if (syncTaskBox(e.target, editor.value)) scheduleSave()
+}
+
+/** write the editor's current content to the store right away */
+function flushSave() {
+  clearTimeout(saveTimer)
+  saveTimer = null
+  if (!note.value) return
+  // the editor's zero-width caret helpers are not part of the note
+  const html = editor.value ? cleanMarkdownHtml(editor.value.innerHTML) : ''
+  const t = title.value.trim()
+  if (t !== note.value.title || html !== note.value.content) {
+    updateNote(note.value.id, { title: t, content: html })
+  }
+}
 
 function scheduleSave() {
   clearTimeout(saveTimer)
-  saveTimer = setTimeout(() => {
-    if (!note.value) return
-    const html = editor.value ? editor.value.innerHTML : ''
-    const plain = html.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim()
-    const t = title.value.trim()
-    if (t !== note.value.title || html !== note.value.content) {
-      updateNote(note.value.id, { title: t, content: html })
-    }
-    void plain
-  }, 500)
+  saveTimer = setTimeout(flushSave, 500)
+}
+
+/** Chromium's own plain-text flavour adds a line per block boundary — write
+ *  the note's real line structure instead */
+function onEditorCopy(e) { copySelection(e, editor.value) }
+
+/** reset the formatting — with a confirmation */
+async function onReset() {
+  if (!note.value) return
+  const ok = await askConfirm({ title: t('edit.resetStyle'), message: t('edit.resetStyleConfirm') })
+  if (!ok) return
+  resetFormat(editor.value)
+}
+
+/** the note's background colour */
+function onNoteColor(c) {
+  if (!note.value || !c) return
+  updateNote(note.value.id, { color: c })
+}
+
+/** a double click: a formula opens the formula editor, an image opens
+ *  the big preview */
+function onEditorDblClick(e) {
+  const math = e.target?.closest?.(`.${MATH_CLASS}`)
+  if (math && editor.value?.contains(math)) {
+    toolbarRef.value?.editMath(math)
+    return
+  }
+  onImgDblClick(e)
 }
 
 async function onPaste(e) {
   const cd = e.clipboardData
   if (!cd) return
+  // plain text that carries markdown is rendered
+  if (tryMarkdownPaste(e, editor.value, { enabled: state.settings.markdownPaste !== false })) { scheduleSave(); return }
   const { pasteRichContent } = await import('../lib/richtext')
   const handled = await pasteRichContent(editor.value, cd)
   if (handled) { e.preventDefault(); scheduleSave() }
@@ -140,6 +244,14 @@ function fmtCmd(cmd) {
 
 /** ⌥⌘C / ⌥⌘V format painter (shared with the other two editors) */
 function onEditorKeydown(e) {
+  // `# ` / `- ` / ``` … at the start of a line, and Enter leaving a code block
+  if (handleMarkdownKeydown(e, editor.value, {
+    enabled: markdownOn(),
+    openMath: (o) => toolbarRef.value?.newMath(o)
+  })) return
+  // ⌘/Ctrl + B/I/U/T (bold, italic, underline, strike-through) and
+  // ⌘/Ctrl + +/- (the font size) come next — they carry no Alt key
+  if (handleEditorShortcuts(e, editor.value)) return
   if (!(e.metaKey && e.altKey)) return
   // e.code, not e.key — Option is a dead key on macOS (⌥⌘C arrives as "ç")
   if (e.code === 'KeyC') {
@@ -161,14 +273,17 @@ async function onCopy() {
 
 async function onDelete() {
   if (!note.value) return
-  const ok = await askConfirm({ title: t('note.delete'), message: `“${note.value.title || ''}”` })
+  const ok = await askConfirm({ title: t('note.delete'), message: `“${noteDisplayName(note.value)}”` })
   if (ok) {
     await deleteNote(note.value)
     close()
   }
 }
 function close() {
-  scheduleSave()
+  // flush right away — the debounced save would find no note anymore,
+  // because the popup id is cleared below
+  if (editor.value) commitInline(editor.value)
+  flushSave()
   state.notePopupId = null
 }
 
@@ -200,7 +315,13 @@ function fmtDate(iso) {
 }
 
 onMounted(() => { if (note.value) loadContent() })
-onBeforeUnmount(() => clearTimeout(saveTimer))
+onBeforeUnmount(() => {
+  clearTimeout(saveTimer)
+  document.documentElement.classList.remove('sticky-on-chrome')
+  // a dictation / a reading of this editor ends with the sticky
+  cancelDictation(editor.value)
+  if (speech.reader === editor.value) stopSpeech()
+})
 </script>
 
 <template>
@@ -214,30 +335,54 @@ onBeforeUnmount(() => clearTimeout(saveTimer))
 
       <div class="sp-body">
         <input v-model="title" class="sp-name" :placeholder="t('note.placeholder')" :spellcheck="false" @input="scheduleSave" />
-        <div class="sp-toolbar">
-          <button class="sp-fmt" @mousedown.prevent="fmtCmd('bold')"><b>B</b></button>
-          <button class="sp-fmt" @mousedown.prevent="fmtCmd('italic')"><i>I</i></button>
-          <button class="sp-fmt" @mousedown.prevent="fmtCmd('underline')"><u>U</u></button>
-          <button class="sp-fmt" @mousedown.prevent="fmtCmd('insertUnorderedList')">≡</button>
+        <RichToolbar
+          ref="toolbarRef"
+          :editor="editor"
+          :note-colors="NOTE_COLORS"
+          :note-color="note?.color"
+          :speech-title="title"
+          @note-color="onNoteColor"
+          @reset="onReset"
+        />
+        <div class="sp-edit-wrap">
+          <div
+            ref="editor"
+            class="sp-content"
+            contenteditable="true"
+            data-placeholder="记录内容…"
+            @input="onEditorInput"
+            @compositionend="onEditorCompositionEnd"
+            @paste="onPaste"
+            @copy="onEditorCopy"
+            @keydown="onEditorKeydown"
+            @blur="onEditorBlur"
+            @click="onEditorClick"
+            @change.capture="onEditorChange"
+            @mousedown="onImgMouseDown"
+            @dblclick="onEditorDblClick"
+            @scroll="onImgScroll"
+          ></div>
+          <!-- the resize grip lives outside the editor, so it never lands in the note -->
+          <div
+            v-if="imgHandle.visible"
+            class="img-grip"
+            :style="{ left: imgHandle.left + 'px', top: imgHandle.top + 'px' }"
+            @mousedown="onImgResizeDown"
+          ></div>
         </div>
-        <div
-          ref="editor"
-          class="sp-content"
-          contenteditable="true"
-          data-placeholder="记录内容…"
-          @input="scheduleSave"
-          @paste="onPaste"
-          @keydown="onEditorKeydown"
-        ></div>
         <div class="sp-foot">
           <span class="sp-meta">{{ t('note.updated') }} · {{ fmtDate(note.updated_at) }}</span>
-          <button class="sp-copy" :aria-label="t('note.copy')" @click="onCopy">⧉</button>
+          <button class="sp-copy" :aria-label="t('note.copyAll')" :title="t('note.copyAll')" @click="onCopy">
+            <Copy :size="14" :stroke-width="2" />
+          </button>
           <button class="sp-del" :aria-label="t('note.delete')" @click="onDelete"><Trash2 :size="14" /> {{ t('note.delete') }}</button>
         </div>
       </div>
 
       <!-- resize handle (bottom-right corner) -->
       <div class="sp-resize" @mousedown="onResizeDown"></div>
+
+      <ImageLightbox :src="imgPreview.src" :open="imgPreview.open" @close="closePreview" />
     </div>
   </Teleport>
 </template>
@@ -255,7 +400,16 @@ onBeforeUnmount(() => clearTimeout(saveTimer))
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.22);
   background: linear-gradient(170deg, #fdf6c3 0%, #fbf2a8 100%);
   color: #4a4322;
+  /* The app window's top bar is an `-webkit-app-region: drag` area, and a
+     drag region swallows every pointer event that lands on it — no matter
+     what is painted on top. Whenever the sticky was dragged up against the
+     top edge it overlapped that region, so its own drag handle and its
+     close button stopped working and the whole app window moved instead.
+     Excluding the sticky (and everything inside it) from the drag region
+     keeps its controls alive wherever it is parked. */
+  -webkit-app-region: no-drag;
 }
+.sticky-pop :deep(*) { -webkit-app-region: no-drag; }
 .sticky-pop[data-color="green"] { background: linear-gradient(170deg, #e2f6d9 0%, #d2efc2 100%); color: #2f4a22; }
 .sticky-pop[data-color="blue"] { background: linear-gradient(170deg, #ddeafd 0%, #c9defb 100%); color: #223a5c; }
 .sticky-pop[data-color="pink"] { background: linear-gradient(170deg, #fce3ef 0%, #fbd0e4 100%); color: #5c2340; }
@@ -296,19 +450,9 @@ onBeforeUnmount(() => clearTimeout(saveTimer))
   padding: 2px 0 6px;
   border-bottom: 1px dashed rgba(0, 0, 0, 0.14);
 }
-.sp-toolbar { display: flex; gap: 2px; padding: 4px 0; }
-.sp-fmt {
-  min-width: 22px; height: 20px;
-  border: none; border-radius: 4px;
-  background: rgba(0, 0, 0, 0.07);
-  color: inherit;
-  cursor: pointer;
-  font-size: 11px;
-  font-family: inherit;
-}
-.sp-fmt:hover { background: rgba(0, 0, 0, 0.14); }
 .sp-content {
   flex: 1;
+  position: relative;
   overflow-y: auto;
   outline: none;
   font-size: 13px;
@@ -320,6 +464,22 @@ onBeforeUnmount(() => clearTimeout(saveTimer))
   color: rgba(0, 0, 0, 0.35);
 }
 .sp-content :deep(img) { max-width: 100%; border-radius: 6px; margin: 2px 0; }
+/* the selected image gets a frame — the grip resizes it */
+.sp-content :deep(img.img-selected) { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* the editor + its resize grip share a positioning context */
+.sp-edit-wrap { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.img-grip {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 3px;
+  background: var(--accent);
+  border: 1.5px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  cursor: nwse-resize;
+  z-index: 3;
+}
 .sp-content :deep(ul), .sp-content :deep(ol) { padding-left: 1.3em; }
 
 .sp-foot {
@@ -339,13 +499,12 @@ onBeforeUnmount(() => clearTimeout(saveTimer))
 }
 .sp-copy {
   margin-left: auto;
-  width: 24px; height: 22px;
+  width: 26px; height: 22px;
   border: none; border-radius: var(--r-sm);
-  background: rgba(0, 0, 0, 0.07);
+  background: rgba(0, 0, 0, 0.08);
   color: inherit;
   cursor: pointer;
-  font-size: 12px;
-  line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
   flex-shrink: 0;
 }
 .sp-copy:hover { background: rgba(0, 0, 0, 0.16); }
