@@ -108,11 +108,9 @@ function renderChart() {
     },
     axisPointer: { show: false }
   }
-  // where the temperature curve starts (in the plot) — the rain stays below it
-  const tMin = Math.min(...s.points.map((p) => Math.min(p.max ?? 0, p.min ?? 0)))
-  const tMax = Math.max(...s.points.map((p) => Math.max(p.max ?? 0, p.min ?? 0)))
-  const tLow = (tMin - -5) / Math.max(1, (tMax + 3) - -5)
-  const rainScale = Math.round(100 / Math.max(0.12, tLow * 0.8))
+  // the rain grows from the axis line (the other way round would hang the
+  // bars from the top of the plot)
+  const rainFromTop = RAIN_FROM_TOP
 
   const seriesList = []
   if (!s.single) {
@@ -191,14 +189,22 @@ function renderChart() {
       // the scale always starts at -5 °C — the bottom of the plot (where the
       // axis line is) is the same in summer and in winter
       { type: 'value', show: false, min: -5, max: (v) => Math.ceil(v.max + 3) },
-      // the rain keeps to the LOWER band of the plot: its own scale is
-      // stretched so that even 100 % stays below the temperature curve —
-      // the bars must not run into the curve (or into its labels)
-      { type: 'value', show: false, min: 0, max: rainScale }
+      // The rain shares the WHOLE plot with the temperature: 0 % stands on
+      // the axis line, 100 % at the top of the plot — the same two extremes
+      // as the line. (Rain from the top is the other way round: 0 % at the
+      // top, the bars hanging down.)
+      { type: 'value', show: false, ...(rainFromTop ? { min: 100, max: 0 } : { min: 0, max: 100 }) }
     ],
     series: seriesList
   }, true)
 }
+
+/** The rain bars grow from the axis line. The other way round (0 % at the
+ *  top, the bars hanging down like rain) was tried and reads worse: the bars
+ *  cross the temperature line and cover its labels. Growing from the axis
+ *  line, the two share the same extremes — 0 % stands on the axis line,
+ *  100 % reaches the top of the plot — so the picture is one thing. */
+const RAIN_FROM_TOP = false
 
 const series = computed(() => {
   if (!data.value?.ok) return null
