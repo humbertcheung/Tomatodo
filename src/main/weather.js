@@ -265,7 +265,8 @@ export async function getWeather() {
     const hours = []
     for (let i = from; i < Math.min(startIdx + 24, (raw.hourly?.time || []).length); i++) {
       hours.push({
-        label: String((i % 24)).padStart(2, '0') + ':00',
+        // 「18时」——比「18:00」短，窗口窄的时候刻度不会互相挤压
+        label: String((i % 24)).padStart(2, '0') + '时',
         temp: raw.hourly.temperature_2m?.[i] ?? null,
         pop: raw.hourly.precipitation_probability?.[i] ?? 0,
         code: raw.hourly.weathercode?.[i] ?? 0
