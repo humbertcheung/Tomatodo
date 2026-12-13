@@ -258,17 +258,20 @@ export async function getWeather() {
     const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
     const hourIdx = (raw.hourly?.time || []).findIndex((t) => t.startsWith(dateKey))
 
-    // today: next 24 hourly points from now
+    // today: the hour before now, now, and the next 24 hours
     const nowHour = now.getHours()
     const startIdx = hourIdx >= 0 ? hourIdx + nowHour : 0
+    const from = Math.max(0, startIdx - 1)
     const hours = []
-    for (let i = startIdx; i < Math.min(startIdx + 24, (raw.hourly?.time || []).length); i++) {
+    for (let i = from; i < Math.min(startIdx + 24, (raw.hourly?.time || []).length); i++) {
       hours.push({
         label: String((i % 24)).padStart(2, '0') + ':00',
         temp: raw.hourly.temperature_2m?.[i] ?? null,
         pop: raw.hourly.precipitation_probability?.[i] ?? 0
       })
     }
+    // which of them is the current hour (the chart marks it)
+    const todayCurrentIndex = startIdx - from
 
     const days = (raw.daily?.time || []).map((d, i) => ({
       label: d.slice(5).replace('-', '/'),
@@ -293,6 +296,7 @@ export async function getWeather() {
         desc: describeCode(raw.current?.weathercode ?? 0, lang)
       },
       todayHours: hours,
+      todayCurrentIndex,
       days,
       alerts: deriveAlerts(raw.current, raw.daily)
     }

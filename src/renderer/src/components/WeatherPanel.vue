@@ -143,7 +143,9 @@ function renderChart() {
       lineStyle: { color: '#ffd166', width: 2.6 },
       clip: false,
       itemStyle: { color: '#ffd166' },
-      areaStyle: { color: 'rgba(255,209,102,0.10)' },
+      // origin 'start': the area reaches the axis line (the scale starts at
+      // -5 °C, so the area would stop at zero without it)
+      areaStyle: { color: 'rgba(255,209,102,0.10)', origin: 'start' },
       label: { show: true, position: 'top', distance: 7, color: '#fff', fontSize: 11.5, fontWeight: 600, formatter: (p) => `${Math.round(p.value)}℃` }
     })
   }
@@ -162,11 +164,13 @@ function renderChart() {
         return `rgba(255,255,255,${(0.18 + 0.44 * pct).toFixed(3)})`
       }
     },
-    // the probability above the bar, in the same white as every other number
-    // of the chart (the rain keeps to the lower band, so there is room)
+    // the probability in the MIDDLE of the bar, in the same white as every
+    // other number of the chart (a soft shadow keeps it readable on the
+    // light column)
     label: {
-      show: true, position: 'top', distance: 3,
-      color: 'rgba(255,255,255,0.88)', fontSize: 10,
+      show: true, position: 'inside', distance: 0,
+      color: 'rgba(255,255,255,0.96)', fontSize: 10, fontWeight: 600,
+      textShadowColor: 'rgba(25,15,60,0.55)', textShadowBlur: 4,
       formatter: (p) => (p.value >= 10 ? `${Math.round(p.value)}%` : '')
     },
     labelLayout: { hideOverlap: true }
@@ -199,11 +203,21 @@ function renderChart() {
 const series = computed(() => {
   if (!data.value?.ok) return null
   if (view.value === 'today') {
-    // 3-hour step: dots, labels, bars and x labels all share the same rhythm
-    const pts = (data.value.todayHours || [])
-      .filter((h, i) => i % 3 === 0)
-      .filter((h) => h.temp !== null)
-    return { points: pts.map((h) => ({ label: h.label.slice(0, 2), max: h.temp, min: h.temp, pop: h.pop })), single: true }
+    // The hour before now, the current hour, then every third hour: the
+    // dots, the labels, the bars and the x labels all share that rhythm.
+    // The current hour is the SECOND point and carries the label 当前.
+    const now = data.value.todayCurrentIndex ?? 1
+    const pts = []
+    ;(data.value.todayHours || []).forEach((h, i) => {
+      if (h.temp === null) return
+      if (i > now && (i - now) % 3 !== 0) return
+      pts.push({
+        label: i === now ? t('wxset.now') : h.label,
+        max: h.temp, min: h.temp, pop: h.pop,
+        current: i === now
+      })
+    })
+    return { points: pts, single: true }
   }
   return {
     points: (data.value.days || []).map((d, i) => ({

@@ -194,7 +194,8 @@ const messages = {
       apiBase: '接口地址',
       apiKey: 'API Key',
       apiHint: '默认 Open-Meteo（免密钥）；可切换为自建或兼容服务',
-      refresh: '刷新天气数据'
+      refresh: '刷新天气数据',
+      now: '当前'
     },
     focus: {
       title: '专注中',
@@ -516,7 +517,8 @@ const messages = {
       apiBase: 'API endpoint',
       apiKey: 'API Key',
       apiHint: 'Default Open-Meteo (no key); switch to self-hosted or compatible services',
-      refresh: 'Refresh weather data'
+      refresh: 'Refresh weather data',
+      now: 'Now'
     },
     focus: {
       title: 'Focus',
