@@ -165,7 +165,9 @@ function renderChart() {
     },
     xAxis: { type: 'category', data: x, boundaryGap: !s.single, ...axis },
     yAxis: [
-      { type: 'value', show: false, min: (v) => Math.floor(v.min - (s.single ? 2 : 3)), max: (v) => Math.ceil(v.max + 3) },
+      // the scale always starts at -5 °C — the bottom of the plot (where the
+      // axis line is) is the same in summer and in winter
+      { type: 'value', show: false, min: -5, max: (v) => Math.ceil(v.max + 3) },
       { type: 'value', show: false, min: 0, max: 100 }
     ],
     series: seriesList
