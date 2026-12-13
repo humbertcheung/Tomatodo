@@ -398,7 +398,7 @@ onBeforeUnmount(() => document.removeEventListener('click', closePop))
   display: flex;
   align-items: stretch;
   gap: 12px;
-  padding: 20px 20px 16px 32px;
+  padding: 20px 20px 4px 32px;
   position: relative;
   z-index: 1;
 }
@@ -413,7 +413,7 @@ onBeforeUnmount(() => document.removeEventListener('click', closePop))
 .hero.stacked .hero-split {
   flex-direction: column;
   gap: 10px;
-  padding: 18px 20px 18px 32px;
+  padding: 18px 20px 4px 32px;
 }
 .hero.stacked .hero-inner { width: 100%; flex: none; }
 /* stacked: the weather block hugs its content → even top/bottom card padding */

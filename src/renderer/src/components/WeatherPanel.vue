@@ -68,7 +68,11 @@ function wxIconUrl(name) {
 
 function mountChart() {
   if (!chartEl.value || chart) return
-  chart = echarts.init(chartEl.value, null, { renderer: 'canvas', devicePixelRatio: window.devicePixelRatio || 2 })
+  // More pixels than the screen has: the canvas is scaled down by the
+  // browser, and the text of the chart comes out smooth (the HTML around it
+  // is drawn by the system, the chart by the canvas).
+  const sharp = Math.min(3, Math.max(2, window.devicePixelRatio || 2) * 1.5)
+  chart = echarts.init(chartEl.value, null, { renderer: 'canvas', devicePixelRatio: sharp })
   // probe handle for the dev shot hooks (chart option assertions)
   window.__wxChart = chart
   renderChart()
@@ -88,47 +92,52 @@ function renderChart() {
     axisLabel: week
       ? {
           interval: 0,          // 7 days always fit — never skip a label
+          // the labels keep their distance from the axis line
+          margin: 15,
           formatter: (val, idx) => '{t|' + val + '}{ic' + idx + '|}',
           rich: {
-            t: { color: 'rgba(255,255,255,0.85)', fontSize: 9, padding: [0, 3, 0, 0] },
+            t: { color: 'rgba(255,255,255,0.85)', fontSize: 11.5, padding: [0, 3, 0, 0] },
             ...Object.fromEntries(iconUrls.map((u, i) => [
-              'ic' + i, { backgroundColor: { image: u }, width: 13, height: 13 }
+              'ic' + i, { backgroundColor: { image: u }, width: 15, height: 15 }
             ]))
           }
         }
-      : { color: 'rgba(255,255,255,0.85)', fontSize: 9 },
+      : { color: 'rgba(255,255,255,0.85)', fontSize: 11.5, margin: 15 },
     axisPointer: { show: false }
   }
   const seriesList = []
   if (!s.single) {
     seriesList.push({
-      name: '最高温', type: 'line', smooth: true, symbol: 'circle', symbolSize: 5,
+      name: '最高温', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6.5,
       data: s.points.map((p) => p.max),
-      lineStyle: { color: '#ffd166', width: 2 }, itemStyle: { color: '#ffd166' }, clip: false,
-      label: { show: true, position: 'top', color: '#fff', fontSize: 9, fontWeight: 600, formatter: (p) => `${Math.round(p.value)}℃` },
+      lineStyle: { color: '#ffd166', width: 2.6 }, itemStyle: { color: '#ffd166' }, clip: false,
+      label: { show: true, position: 'top', distance: 7, color: '#fff', fontSize: 11.5, fontWeight: 600, formatter: (p) => `${Math.round(p.value)}℃` },
       labelLayout: { hideOverlap: true }
     })
     seriesList.push({
-      name: '最低温', type: 'line', smooth: true, symbol: 'circle', symbolSize: 5,
+      name: '最低温', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6.5,
       data: s.points.map((p) => p.min),
-      lineStyle: { color: '#8ec9ff', width: 2 }, itemStyle: { color: '#8ec9ff' }, clip: false,
-      label: { show: true, position: 'bottom', color: 'rgba(255,255,255,0.9)', fontSize: 9, formatter: (p) => `${Math.round(p.value)}℃` },
+      lineStyle: { color: '#8ec9ff', width: 2.6 }, itemStyle: { color: '#8ec9ff' }, clip: false,
+      // Only the highest temperature is written down: with the bigger text
+      // the two label rows would sit on each other (the lowest one is in
+      // the tooltip).
+      label: { show: false },
       labelLayout: { hideOverlap: true }
     })
   } else {
     seriesList.push({
       name: '气温', type: 'line', smooth: true,
-      symbol: 'circle', symbolSize: 5,
+      symbol: 'circle', symbolSize: 6.5,
       data: s.points.map((p) => p.max),
-      lineStyle: { color: '#ffd166', width: 2 },
+      lineStyle: { color: '#ffd166', width: 2.6 },
       clip: false,
       itemStyle: { color: '#ffd166' },
       areaStyle: { color: 'rgba(255,209,102,0.10)' },
-      label: { show: true, position: 'top', color: '#fff', fontSize: 9, fontWeight: 600, formatter: (p) => `${Math.round(p.value)}℃` }
+      label: { show: true, position: 'top', distance: 7, color: '#fff', fontSize: 11.5, fontWeight: 600, formatter: (p) => `${Math.round(p.value)}℃` }
     })
   }
   seriesList.push({
-    name: '降雨概率', type: 'bar', yAxisIndex: 1, barWidth: s.single ? '55%' : '38%',
+    name: '降雨概率', type: 'bar', yAxisIndex: 1, barWidth: s.single ? '62%' : '46%',
     data: s.points.map((p) => p.pop || 0),
     // the higher the probability, the deeper the bar — a whisper at 10%,
     // solid at 100% (both today and 7-day views)
@@ -141,17 +150,19 @@ function renderChart() {
     }
   })
   chart.setOption({
-    grid: { left: 2, right: 2, top: s.single ? 22 : 24, bottom: 16, containLabel: true },
+    // the 7-day view draws the lowest temperature BELOW the line — the
+    // grid keeps room for those labels, or they land on the axis labels
+    grid: { left: 2, right: 2, top: s.single ? 32 : 34, bottom: s.single ? 30 : 34, containLabel: true },
     tooltip: {
       trigger: 'axis',
       backgroundColor: 'rgba(23,23,48,0.92)',
       borderColor: 'rgba(255,255,255,0.2)',
-      textStyle: { color: '#fff', fontSize: 11 },
+      textStyle: { color: '#fff', fontSize: 12 },
       valueFormatter: (v) => v
     },
     xAxis: { type: 'category', data: x, boundaryGap: !s.single, ...axis },
     yAxis: [
-      { type: 'value', show: false, min: (v) => Math.floor(v.min - 2), max: (v) => Math.ceil(v.max + 2) },
+      { type: 'value', show: false, min: (v) => Math.floor(v.min - (s.single ? 2 : 4)), max: (v) => Math.ceil(v.max + 3) },
       { type: 'value', show: false, min: 0, max: 100 }
     ],
     series: seriesList
@@ -279,7 +290,7 @@ const fmtT = (v) => (v === null || v === undefined ? '–' : `${Math.round(v)}°
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 12px 18px 10px 0;
+  padding: 12px 18px 0 0;
   color: #fff;
   min-height: 0;
 }
@@ -332,25 +343,28 @@ html:not(.win-focused) .wx-loading-text {
   white-space: nowrap;
 }
 .wx-empty { font-size: 11px; opacity: 0.85; padding: 8px 0; }
-.wx-now { display: flex; align-items: center; gap: 7px; min-width: 0; padding-right: 46px; }
-.wx-temp { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
-.wx-desc { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.wx-now { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 46px; }
+.wx-temp { font-size: 25px; font-weight: 800; letter-spacing: -0.6px; flex: none; }
+.wx-desc { font-size: 13px; font-weight: 600; white-space: nowrap; flex: none; }
 .wx-meta.warn { color: #ffd166; }
+/* The line is right-aligned and reaches to the LEFT as far as it needs —
+   it was cut at 240 px ("湿度 6…"). Only a narrow window shrinks it. */
 .wx-meta {
   margin-left: auto;
-  font-size: 10px;
-  opacity: 0.85;
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+  opacity: 0.88;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 240px;
 }
 .wx-tabs { display: flex; gap: 4px; }
 .wx-tab {
   border: 1px solid rgba(255, 255, 255, 0.35);
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   padding: 2px 12px;
   border-radius: var(--r-full);
@@ -362,7 +376,7 @@ html:not(.win-focused) .wx-loading-text {
 .wx-chart {
   min-width: 0;
   width: 100%;
-  height: 118px;
+  height: 176px;   /* the chart is the biggest part of the card */
 }
 
 /* stacked hero: the parent (.hero.stacked) tunes this via :deep() */
