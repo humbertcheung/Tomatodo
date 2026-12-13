@@ -121,10 +121,9 @@ function renderChart() {
       name: '最低温', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6.5,
       data: s.points.map((p) => p.min),
       lineStyle: { color: '#8ec9ff', width: 2.6 }, itemStyle: { color: '#8ec9ff' }, clip: false,
-      // Only the highest temperature is written down: with the bigger text
-      // the two label rows would sit on each other (the lowest one is in
-      // the tooltip).
-      label: { show: false },
+      // the lowest temperature, under its line. The scale always starts at
+      // -5 °C, so there is room between the line and the axis for it.
+      label: { show: true, position: 'bottom', distance: 5, color: 'rgba(255,255,255,0.92)', fontSize: 11.5, formatter: (p) => `${Math.round(p.value)}℃` },
       labelLayout: { hideOverlap: true }
     })
   } else {
