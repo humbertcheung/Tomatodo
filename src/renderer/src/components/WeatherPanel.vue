@@ -87,7 +87,10 @@ function renderChart() {
   const week = !s.single
   const iconUrls = week ? s.points.map((p) => wxIconUrl(iconOf(p.code ?? 3))) : null
   const axis = {
-    axisLine: { lineStyle: { color: 'rgba(255,255,255,0.35)' } },
+    // onZero: false — the axis line stays at the bottom of the plot. With a
+    // temperature scale that reaches below zero, ECharts would otherwise
+    // draw the line at y = 0 (through the middle of the chart).
+    axisLine: { lineStyle: { color: 'rgba(255,255,255,0.35)' }, onZero: false },
     axisTick: { show: false },
     axisLabel: week
       ? {
@@ -162,7 +165,7 @@ function renderChart() {
     },
     xAxis: { type: 'category', data: x, boundaryGap: !s.single, ...axis },
     yAxis: [
-      { type: 'value', show: false, min: (v) => Math.floor(v.min - (s.single ? 2 : 4)), max: (v) => Math.ceil(v.max + 3) },
+      { type: 'value', show: false, min: (v) => Math.floor(v.min - (s.single ? 2 : 3)), max: (v) => Math.ceil(v.max + 3) },
       { type: 'value', show: false, min: 0, max: 100 }
     ],
     series: seriesList
