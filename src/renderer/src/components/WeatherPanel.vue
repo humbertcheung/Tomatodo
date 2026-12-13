@@ -112,7 +112,7 @@ function renderChart() {
   const tMin = Math.min(...s.points.map((p) => Math.min(p.max ?? 0, p.min ?? 0)))
   const tMax = Math.max(...s.points.map((p) => Math.max(p.max ?? 0, p.min ?? 0)))
   const tLow = (tMin - -5) / Math.max(1, (tMax + 3) - -5)
-  const rainScale = Math.round(100 / Math.max(0.12, tLow * 0.92))
+  const rainScale = Math.round(100 / Math.max(0.12, tLow * 0.8))
 
   const seriesList = []
   if (!s.single) {
@@ -162,11 +162,11 @@ function renderChart() {
         return `rgba(255,255,255,${(0.18 + 0.44 * pct).toFixed(3)})`
       }
     },
-    // the probability ON the bar (inside it: above the bar it would sit on
-    // the temperature label) — dark ink on the light column
+    // the probability above the bar, in the same white as every other number
+    // of the chart (the rain keeps to the lower band, so there is room)
     label: {
-      show: true, position: 'insideTop', distance: 2,
-      color: 'rgba(45,35,95,0.85)', fontSize: 10, fontWeight: 600,
+      show: true, position: 'top', distance: 3,
+      color: 'rgba(255,255,255,0.88)', fontSize: 10,
       formatter: (p) => (p.value >= 10 ? `${Math.round(p.value)}%` : '')
     },
     labelLayout: { hideOverlap: true }
