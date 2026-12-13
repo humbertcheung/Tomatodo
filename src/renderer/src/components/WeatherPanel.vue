@@ -119,7 +119,10 @@ function renderChart() {
       data: s.points.map((p) => p.max),
       z: 3,
       lineStyle: { color: '#ffd166', width: 2.6 }, itemStyle: { color: '#ffd166' }, clip: false,
-      label: { show: true, position: 'top', distance: 7, color: '#fff', fontSize: 11.5, fontWeight: 600, formatter: (p) => `${Math.round(p.value)}℃` },
+      // the label wears the colour of its line (amber for the warmth) and
+      // sits on its own little chip — a shade deeper than the card — so it
+      // stays readable even where a rain column runs behind it
+      label: { show: true, position: 'top', distance: 8, color: '#ffc44d', fontSize: 11.5, fontWeight: 700, textShadowColor: 'rgba(10,5,30,0.35)', textShadowBlur: 3, backgroundColor: 'rgba(38,34,105,0.55)', borderRadius: 6, padding: [3, 7, 3, 7], formatter: (p) => `${Math.round(p.value)}℃` },
       labelLayout: { hideOverlap: true }
     })
     seriesList.push({
@@ -129,7 +132,7 @@ function renderChart() {
       lineStyle: { color: '#4cc9ff', width: 2.6 }, itemStyle: { color: '#4cc9ff' }, clip: false,
       // the lowest temperature, under its line. The scale always starts at
       // -5 °C, so there is room between the line and the axis for it.
-      label: { show: true, position: 'bottom', distance: 5, color: 'rgba(255,255,255,0.92)', fontSize: 11.5, formatter: (p) => `${Math.round(p.value)}℃` },
+      label: { show: true, position: 'bottom', distance: 6, color: '#8fd4ff', fontSize: 11.5, fontWeight: 700, textShadowColor: 'rgba(10,5,30,0.35)', textShadowBlur: 3, backgroundColor: 'rgba(38,34,105,0.55)', borderRadius: 6, padding: [3, 7, 3, 7], formatter: (p) => `${Math.round(p.value)}℃` },
       labelLayout: { hideOverlap: true }
     })
   } else {
@@ -144,7 +147,7 @@ function renderChart() {
       // origin 'start': the area reaches the axis line (the scale starts at
       // -5 °C, so the area would stop at zero without it)
       areaStyle: { color: 'rgba(255,209,102,0.10)', origin: 'start' },
-      label: { show: true, position: 'top', distance: 7, color: '#fff', fontSize: 11.5, fontWeight: 600, formatter: (p) => `${Math.round(p.value)}℃` }
+      label: { show: true, position: 'top', distance: 8, color: '#ffc44d', fontSize: 11.5, fontWeight: 700, textShadowColor: 'rgba(10,5,30,0.35)', textShadowBlur: 3, backgroundColor: 'rgba(38,34,105,0.55)', borderRadius: 6, padding: [3, 7, 3, 7], formatter: (p) => `${Math.round(p.value)}℃` }
     })
   }
   seriesList.push({
@@ -159,14 +162,18 @@ function renderChart() {
       borderRadius: [2, 2, 0, 0],
       color: (p) => {
         const pct = Math.max(0, Math.min(100, Number(p.value) || 0)) / 100
-        return `rgba(255,255,255,${(0.18 + 0.44 * pct).toFixed(3)})`
+        return `rgba(255,255,255,${(0.15 + 0.35 * pct).toFixed(3)})`
       }
     },
-    // the probability in the MIDDLE of the bar, in the same white as every
-    // other number of the chart (a soft shadow keeps it readable on the
-    // light column)
+    // The percentage, in the old style (small white letters, a soft shadow
+    // to survive the light column) — but at the BOTTOM of the column, just
+    // above the axis line. In the middle it fought with the temperature
+    // lines; down here it sits in the empty band under them, and the
+    // temperature labels live on their own little chip, so the two no
+    // longer fight for the eye. distance 6 keeps the text clear of the
+    // axis line.
     label: {
-      show: true, position: 'inside', distance: 0,
+      show: true, position: 'insideBottom', distance: 6,
       color: 'rgba(255,255,255,0.96)', fontSize: 10, fontWeight: 600,
       textShadowColor: 'rgba(25,15,60,0.55)', textShadowBlur: 4,
       formatter: (p) => (p.value >= 10 ? `${Math.round(p.value)}%` : '')
