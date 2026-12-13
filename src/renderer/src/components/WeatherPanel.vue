@@ -108,11 +108,18 @@ function renderChart() {
       : { color: 'rgba(255,255,255,0.85)', fontSize: 11.5, margin: 15 },
     axisPointer: { show: false }
   }
+  // where the temperature curve starts (in the plot) — the rain stays below it
+  const tMin = Math.min(...s.points.map((p) => Math.min(p.max ?? 0, p.min ?? 0)))
+  const tMax = Math.max(...s.points.map((p) => Math.max(p.max ?? 0, p.min ?? 0)))
+  const tLow = (tMin - -5) / Math.max(1, (tMax + 3) - -5)
+  const rainScale = Math.round(100 / Math.max(0.12, tLow * 0.92))
+
   const seriesList = []
   if (!s.single) {
     seriesList.push({
       name: '最高温', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6.5,
       data: s.points.map((p) => p.max),
+      z: 3,
       lineStyle: { color: '#ffd166', width: 2.6 }, itemStyle: { color: '#ffd166' }, clip: false,
       label: { show: true, position: 'top', distance: 7, color: '#fff', fontSize: 11.5, fontWeight: 600, formatter: (p) => `${Math.round(p.value)}℃` },
       labelLayout: { hideOverlap: true }
@@ -120,7 +127,8 @@ function renderChart() {
     seriesList.push({
       name: '最低温', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6.5,
       data: s.points.map((p) => p.min),
-      lineStyle: { color: '#8ec9ff', width: 2.6 }, itemStyle: { color: '#8ec9ff' }, clip: false,
+      z: 3,
+      lineStyle: { color: '#4cc9ff', width: 2.6 }, itemStyle: { color: '#4cc9ff' }, clip: false,
       // the lowest temperature, under its line. The scale always starts at
       // -5 °C, so there is room between the line and the axis for it.
       label: { show: true, position: 'bottom', distance: 5, color: 'rgba(255,255,255,0.92)', fontSize: 11.5, formatter: (p) => `${Math.round(p.value)}℃` },
@@ -131,6 +139,7 @@ function renderChart() {
       name: '气温', type: 'line', smooth: true,
       symbol: 'circle', symbolSize: 6.5,
       data: s.points.map((p) => p.max),
+      z: 3,
       lineStyle: { color: '#ffd166', width: 2.6 },
       clip: false,
       itemStyle: { color: '#ffd166' },
@@ -142,14 +151,25 @@ function renderChart() {
     name: '降雨概率', type: 'bar', yAxisIndex: 1, barWidth: s.single ? '62%' : '46%',
     data: s.points.map((p) => p.pop || 0),
     // the higher the probability, the deeper the bar — a whisper at 10%,
-    // solid at 100% (both today and 7-day views)
+    // solid at 100% (both today and 7-day views). The bars are a NEUTRAL
+    // white haze: the temperature lines keep the colours (yellow / blue),
+    // the rain is the background behind them.
+    z: 1,
     itemStyle: {
       borderRadius: [2, 2, 0, 0],
       color: (p) => {
         const pct = Math.max(0, Math.min(100, Number(p.value) || 0)) / 100
-        return `rgba(142,201,255,${(0.16 + 0.74 * pct).toFixed(3)})`
+        return `rgba(255,255,255,${(0.18 + 0.44 * pct).toFixed(3)})`
       }
-    }
+    },
+    // the probability ON the bar (inside it: above the bar it would sit on
+    // the temperature label) — dark ink on the light column
+    label: {
+      show: true, position: 'insideTop', distance: 2,
+      color: 'rgba(45,35,95,0.85)', fontSize: 10, fontWeight: 600,
+      formatter: (p) => (p.value >= 10 ? `${Math.round(p.value)}%` : '')
+    },
+    labelLayout: { hideOverlap: true }
   })
   chart.setOption({
     // the 7-day view draws the lowest temperature BELOW the line — the
@@ -167,7 +187,10 @@ function renderChart() {
       // the scale always starts at -5 °C — the bottom of the plot (where the
       // axis line is) is the same in summer and in winter
       { type: 'value', show: false, min: -5, max: (v) => Math.ceil(v.max + 3) },
-      { type: 'value', show: false, min: 0, max: 100 }
+      // the rain keeps to the LOWER band of the plot: its own scale is
+      // stretched so that even 100 % stays below the temperature curve —
+      // the bars must not run into the curve (or into its labels)
+      { type: 'value', show: false, min: 0, max: rainScale }
     ],
     series: seriesList
   }, true)
