@@ -7,27 +7,40 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { execFile } from 'node:child_process'
 import * as db from './db'
-import { setupTray, rebuildTray, refreshTrayMenu, updateTrayTitle, showQuickPanel, hideQuick, registerGlobalShortcut, destroyTray, openMainWindow } from './tray'
+import { setupTray, rebuildTray, refreshTrayMenu, updateTrayTitle, showQuickPanel, hideQuick, registerGlobalShortcut, destroyTray } from './tray'
 import { buildAppMenu } from './menu'
 import { startReminders, stopReminders } from './reminders'
 import { setMiniLang } from '@shared/i18n-mini'
 import { deriveNextOccurrence } from '@shared/recurrence'
-import { getPomodoro, startPomodoro, pausePomodoro, resetPomodoro, restorePomodoro, setPomodoroTickHook } from './pomodoro'
-import { getWeather, invalidateWeatherCache } from './weather'
+import { getPomodoro, startPomodoro, pausePomodoro, resetPomodoro, restorePomodoro, setPomodoroTickHook, setPomodoroClickHook } from './pomodoro'
+import { getWeather, invalidateWeatherCache, setWeatherRevealHook } from './weather'
 import { startWidgetServer } from './widget-server.js'
 import { htmlToRtf, htmlToText, rtfToHtml } from '@shared/rtf'
 import { registerSpeechIpc } from './speech'
 import { backupStatus, backupStatusAfter, runBackup, restoreFromBackup, openBackupDir, openNotesDir, startBackupScheduler } from './backup'
 
 let mainWindow = null
+let focusWindow = null
 let quitting = false
+
+/**
+ * The pomodoro minimal mode is a window of its own — locked to 320×140.
+ *
+ * It used to shrink the MAIN window down to a card and grow it back, which
+ * left the normal UI stuck in a narrow window whenever the restore was
+ * missed (the Esc key flipped the flag without restoring the bounds).
+ * A separate window has nothing to restore: the main window keeps its size
+ * for good.
+ */
+const FOCUS_W = 320
+const FOCUS_H = 140
 
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
   app.quit()
 } else {
   app.on('second-instance', (_e, argv) => {
-    openMainWindow()
+    revealMainWindow()
     // deep link in argv on Windows/Linux
     const url = argv.find((a) => a.startsWith('ms-to-do://'))
     if (url) handleDeepLink(url)
@@ -635,13 +648,9 @@ function createMainWindow() {
                   dy: (t0 !== undefined && t1 !== undefined) ? Math.round(t1 - t0) : null
                 }
               }
-              // 2b) the minimal tomato card took over after the panel started it
-              o.focus = {
-                compact: !!document.querySelector('.compact'),
-                clock: document.querySelector('.tomato-clock')?.textContent?.trim(),
-                contentW: document.documentElement.clientWidth,
-                contentH: document.documentElement.clientHeight
-              }
+              // 2b) the minimal tomato card — a window of its own, so the
+              // main window knows nothing about it
+              o.focus = { compact: false }
               // 3) note editor toolbar: the ordered-list button is an icon
               window.__todoDebug.state.selectedNoteId = window.__todoDebug.state.notes[0]?.id || null
               await sleep(900)
@@ -656,10 +665,14 @@ function createMainWindow() {
               })()
               return JSON.stringify(o)
             })()`, true)
-            // proof shot of the minimal tomato card
+            // proof shot of the minimal tomato card (its own window)
             try {
-              const fimg = await mainWindow.webContents.capturePage()
-              fs.writeFileSync(path.join(shotDir, 'focus-card.png'), fimg.toPNG())
+              openFocusWindow()
+              await new Promise((r) => setTimeout(r, 1200))
+              const fw = focusWindow
+              const fimg = fw && !fw.isDestroyed() ? await fw.webContents.capturePage() : null
+              fs.writeFileSync(path.join(shotDir, 'focus-card.png'), fimg ? fimg.toPNG() : 'FAIL:no focus window')
+              closeFocusWindow()
             } catch (e) { fs.writeFileSync(path.join(shotDir, 'focus-card.png'), 'FAIL:' + (e?.message || e)) }
             fs.writeFileSync(path.join(shotDir, 'review.json'), JSON.stringify({
               rich: rich ? JSON.parse(rich) : null,
@@ -2330,6 +2343,105 @@ function createMainWindow() {
   }
 }
 
+/* ---------- the pomodoro minimal mode (its own window) ---------- */
+
+/**
+ * May the minimal mode and the main window be on screen together?
+ *
+ * The default is NO: the minimal mode owns the screen. The user can allow
+ * both in the settings (设置 → 番茄钟).
+ */
+export function focusCoexist() {
+  try { return db.getSetting('focusCoexist', false) === true } catch { return false }
+}
+
+function createFocusWindow() {
+  focusWindow = new BrowserWindow({
+    width: FOCUS_W,
+    height: FOCUS_H,
+    // the size is locked: the card is a fixed layout, so a bigger window
+    // would only stretch it
+    minWidth: FOCUS_W, maxWidth: FOCUS_W,
+    minHeight: FOCUS_H, maxHeight: FOCUS_H,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    show: false,
+    skipTaskbar: true,
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    trafficLightPosition: { x: 14, y: 10 },
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1b1b32' : '#ffffff',
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  })
+  focusWindow.loadFile(path.join(__dirname, '../renderer/focus.html'))
+  // belt and braces — a stray resize snaps straight back
+  focusWindow.setResizable(false)
+  focusWindow.on('resize', () => {
+    if (!focusWindow || focusWindow.isDestroyed()) return
+    const b = focusWindow.getBounds()
+    if (b.width === FOCUS_W && b.height === FOCUS_H) return
+    focusWindow.setBounds({ x: b.x, y: b.y, width: FOCUS_W, height: FOCUS_H })
+  })
+  focusWindow.on('closed', () => {
+    focusWindow = null
+    broadcast('focus:state', false)
+    // the minimal mode was hiding the main window (no coexisting) — bring it back
+    if (!quitting && !focusCoexist() && mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      mainWindow.show()
+    }
+  })
+  return focusWindow
+}
+
+/** show (or create) the minimal tomato card */
+export function openFocusWindow() {
+  if (!focusWindow || focusWindow.isDestroyed()) createFocusWindow()
+  const w = focusWindow
+  w.show()
+  w.focus()
+  // without coexisting the two windows may not be on screen together
+  if (!focusCoexist() && mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+    mainWindow.hide()
+  }
+  broadcast('focus:state', true)
+  return true
+}
+
+/** close the minimal tomato card */
+export function closeFocusWindow() {
+  if (focusWindow && !focusWindow.isDestroyed()) focusWindow.close()
+  return true
+}
+
+export function isFocusWindowOpen() {
+  return !!(focusWindow && !focusWindow.isDestroyed() && focusWindow.isVisible())
+}
+
+/**
+ * The ONE way the main window comes to the front.
+ *
+ * Every normal-mode feature (menu commands, deep links, tray items,
+ * notification clicks) goes through here, so the coexist rule is applied
+ * in exactly one place:
+ *   - coexisting allowed → the main window is raised in front, the minimal
+ *     card keeps running next to it;
+ *   - coexisting not allowed → the minimal card is closed first, then the
+ *     main window opens.
+ */
+export function revealMainWindow() {
+  if (!focusCoexist()) closeFocusWindow()
+  if (!mainWindow || mainWindow.isDestroyed()) return false
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+  try { mainWindow.moveTop() } catch { /* not on every platform */ }
+  return true
+}
+
 /** create a note with its RTF document on disk (demo seed + migrations) */
 function seedNote({ title, content, color, pinned }) {
   const html = /<[a-z]/i.test(content || '') ? content : `<p>${(content || '').replace(/\n/g, '<br>')}</p>`
@@ -2554,24 +2666,27 @@ function handleDeepLink(url) {
   // observed scheme shape: ms-to-do://tasks/<id> — open the main window on that task
   let m = u.match(/^ms-to-do:\/\/tasks\/(.+)$/)
   if (m && mainWindow) {
-    openMainWindow()
+    revealMainWindow()
     mainWindow.webContents.send('app:openTask', m[1])
     return
   }
   // our own scheme (the desktop widgets deep-link here):
   //   tomatodo://task/<id> · tomatodo://note/<id> · tomatodo://open
   m = u.match(/^tomatodo:\/\/(task|note)\/(.+)$/)
-  if (m) {
-    openMainWindow()
+  if (m && mainWindow) {
+    revealMainWindow()
     mainWindow.webContents.send(m[1] === 'task' ? 'app:openTask' : 'app:openNote', decodeURIComponent(m[2]))
     return
   }
-  if (u.startsWith('tomatodo://')) openMainWindow()
+  if (u.startsWith('tomatodo://')) revealMainWindow()
 }
 
 function sendCommand(cmd) {
+  // the pomodoro lives in the minimal window — it must not drag the main
+  // window to the front, the card is its own surface
+  if (cmd === 'open-pomodoro') { openFocusWindow(); return }
   if (mainWindow && !mainWindow.isDestroyed()) {
-    openMainWindow()
+    revealMainWindow()
     mainWindow.webContents.send('app:command', cmd)
   }
 }
@@ -2688,6 +2803,8 @@ function registerIpc() {
       const sys = nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
       setMiniLang(v === 'en' ? 'en' : v === 'system' ? undefined : v)
       refreshTrayMenu()
+      // every window follows the language (the minimal card included)
+      broadcast('lang:changed', v)
     }
     if (k === 'showTray' || k === 'globalShortcut' || k === 'badge') {
       if (k === 'showTray') rebuildTray()
@@ -2700,6 +2817,13 @@ function registerIpc() {
       const useDark = pref === 'dark' || (pref === 'system' && nativeTheme.shouldUseDarkColors)
       nativeTheme.themeSource = pref === 'system' ? 'system' : pref
       for (const w of BrowserWindow.getAllWindows()) w.webContents.send('theme:changed', useDark ? 'dark' : 'light')
+    }
+    if (k === 'focusCoexist') {
+      // the rule applies at once: without coexisting the minimal card owns
+      // the screen, so the main window steps aside
+      if (!focusCoexist() && isFocusWindowOpen() && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.hide()
+      }
     }
     return true
   })
@@ -2934,22 +3058,44 @@ function registerIpc() {
     mainWindow.setAlwaysOnTop(!mainWindow.isAlwaysOnTop())
     return mainWindow.isAlwaysOnTop()
   })
-  // pomodoro compact card: shrink window, restore on exit
-  h('win:setCompact', (on) => {
-    if (!mainWindow) return false
-    if (on) {
-      if (!mainWindow.__savedBounds) mainWindow.__savedBounds = mainWindow.getBounds()
-      mainWindow.setResizable(true)
-      mainWindow.setMinimumSize(280, 120)
-      const b = mainWindow.__savedBounds
-      mainWindow.setBounds({ x: b.x + Math.max(0, b.width - 320), y: b.y, width: 320, height: 140 })
-    } else if (mainWindow.__savedBounds) {
-      const b = mainWindow.__savedBounds
-      mainWindow.setMinimumSize(360, 480)
-      mainWindow.setBounds(b)
-      mainWindow.__savedBounds = null
+  /* ---------- the pomodoro minimal mode (its own window) ---------- */
+  h('focus:open', () => openFocusWindow())
+  h('focus:close', () => closeFocusWindow())
+  h('focus:isOpen', () => isFocusWindowOpen())
+  // the card can float above the other apps while the user works
+  h('focus:togglePin', () => {
+    if (!focusWindow || focusWindow.isDestroyed()) return false
+    focusWindow.setAlwaysOnTop(!focusWindow.isAlwaysOnTop())
+    return focusWindow.isAlwaysOnTop()
+  })
+  // the single funnel for "bring the normal window to the front"
+  h('app:revealMain', () => revealMainWindow())
+  // test-only: run a menu command the way the menu bar does (the probe
+  // cannot press a native accelerator)
+  if (process.env.TODOMENU_TEST) {
+    h('test:command', (cmd) => { sendCommand(cmd); return true })
+  }
+  // read-only: where the two windows are (used by the UI checks)
+  h('app:windowsState', () => {
+    const m = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
+    const f = focusWindow && !focusWindow.isDestroyed() ? focusWindow : null
+    const mb = m ? m.getBounds() : null
+    const fb = f ? f.getBounds() : null
+    return {
+      coexist: focusCoexist(),
+      main: m ? { visible: m.isVisible(), focused: m.isFocused(), width: mb.width, height: mb.height } : null,
+      focus: f ? {
+        visible: f.isVisible(),
+        focused: f.isFocused(),
+        width: fb.width,
+        height: fb.height,
+        resizable: f.isResizable(),
+        minWidth: f.getMinimumSize()[0],
+        minHeight: f.getMinimumSize()[1],
+        maxWidth: f.getMaximumSize()[0],
+        maxHeight: f.getMaximumSize()[1]
+      } : null
     }
-    return true
   })
 }
 
@@ -3014,11 +3160,13 @@ app.whenReady().then(() => {
   registerIpc()
   registerSpeechIpc()
   createMainWindow()
-  setupTray({ getMainWindow: () => mainWindow })
+  setupTray({ getMainWindow: () => mainWindow, revealMainWindow, openFocusWindow })
   buildAppMenu({ getMainWindow: () => mainWindow, sendCommand })
-  startReminders({ getWindow: () => mainWindow, tray: null })
+  startReminders({ getWindow: () => mainWindow, tray: null, revealMainWindow })
   restorePomodoro()
   setPomodoroTickHook(() => updateTrayTitle())
+  setPomodoroClickHook(() => revealMainWindow())
+  setWeatherRevealHook(() => revealMainWindow())
   updateBadge()
 
   // rebuild tray when settings change tray visibility
@@ -3026,7 +3174,7 @@ app.whenReady().then(() => {
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().filter((w) => w !== null).length === 0) createMainWindow()
-    else openMainWindow()
+    else revealMainWindow()
   })
 })
 

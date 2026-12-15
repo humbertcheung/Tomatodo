@@ -1,13 +1,12 @@
 <script setup>
 import { onMounted, onBeforeUnmount, computed, ref, watch } from 'vue'
-import { state, openView, openTask, toggleTaskComplete, updateTask, deleteTask, initStore, toast, dismissToast, askConfirm, pomoStart, pomoPause, togglePin, setSetting, openFocus } from './store'
+import { state, openView, openTask, toggleTaskComplete, updateTask, deleteTask, initStore, toast, dismissToast, askConfirm, pomoStart, pomoPause, togglePin, setSetting, openFocus, exitFocus } from './store'
 import { t } from './i18n'
 import Sidebar from './components/Sidebar.vue'
 import TaskListView from './components/TaskListView.vue'
 import TaskDetail from './components/TaskDetail.vue'
 import NotesView from './components/NotesView.vue'
 import NoteDetail from './components/NoteDetail.vue'
-import PomodoroFocus from './components/PomodoroFocus.vue'
 import SearchOverlay from './components/SearchOverlay.vue'
 import SettingsModal from './components/SettingsModal.vue'
 import AboutModal from './components/AboutModal.vue'
@@ -25,7 +24,6 @@ const detailOpen = computed(() =>
 // sidebar shows unless user closed it or window is narrow (auto-hide frees space for content)
 const sidebarVisible = computed(() => state.sidebarOpen && !state.narrow)
 const sidebarOverlay = computed(() => state.sidebarOpen && state.narrow)
-const isFocus = computed(() => state.focusMode)
 
 /* ---- the right-hand detail panel is resizable ---- */
 const DETAIL_MIN = 220
@@ -276,7 +274,7 @@ function onKeydown(e) {
     else if (state.settingsOpen) state.settingsOpen = false
     else if (aboutOpen.value) aboutOpen.value = false
     else if (state.dialog) { import('./store').then((m) => m.resolveDialog(null)) }
-    else if (state.focusMode) state.focusMode = false
+    else if (state.focusMode) exitFocus()
     else if (state.selectedTaskId) state.selectedTaskId = null
     else if (state.selectedNoteId) state.selectedNoteId = null
   }
@@ -309,10 +307,7 @@ function onKeydown(e) {
       </div>
     </header>
 
-    <!-- pomodoro minimal mode -->
-    <PomodoroFocus v-if="isFocus" @pin="onTogglePin" />
-
-    <div v-else class="app-body">
+    <div class="app-body">
       <!-- sidebar: in-flow normally, overlay when narrow -->
       <template v-if="state.sidebarOpen">
         <Sidebar :overlay="sidebarOverlay" />

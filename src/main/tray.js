@@ -18,6 +18,11 @@ import { TRAY_ICONS } from './tray-icons'
 let tray = null
 let quickWin = null
 let mainWindowRef = null
+// the main process hands over the single "bring the normal window to the
+// front" funnel — it knows about the minimal mode and the coexist rule
+let revealMainRef = null
+// the pomodoro minimal card is a window of its own
+let openFocusRef = null
 
 /**
  * Menu bar icon — the colored tomato cutout (no background), sized for the
@@ -77,8 +82,10 @@ function trayIcon() {
   return img
 }
 
-export function setupTray({ getMainWindow }) {
+export function setupTray({ getMainWindow, revealMainWindow, openFocusWindow }) {
   mainWindowRef = getMainWindow
+  revealMainRef = revealMainWindow
+  openFocusRef = openFocusWindow
   // restore the dragged position of the quick panel (if the user moved it)
   try {
     const saved = getSetting('quickPanelPos', null)
@@ -88,21 +95,12 @@ export function setupTray({ getMainWindow }) {
   ipcMain.handle('tray:quickAdd', async (_e, payload) => quickAddFromPanel(payload))
   ipcMain.handle('quick:close', () => hideQuick())
   ipcMain.handle('quick:openMain', () => { openMainWindow(); hideQuick() })
-  // starting the timer from the panel → show the app's minimal tomato card
+  // starting the timer from the panel → show the minimal tomato card
+  // (its own window — the main window is not dragged into it)
   ipcMain.handle('quick:openFocus', () => {
-    const w = mainWindowRef()
-    if (!w) return false
-    openMainWindow()
-    // a renderer that is still loading would drop the message
-    if (w.webContents.isLoading()) {
-      w.webContents.once('did-finish-load', () => {
-        if (!w.isDestroyed()) w.webContents.send('app:focusMode', true)
-      })
-    } else {
-      w.webContents.send('app:focusMode', true)
-    }
     hideQuick()
-    return true
+    if (openFocusRef) { openFocusRef(); return true }
+    return false
   })
   ipcMain.handle('quick:data', () => buildQuickData())
   // the panel can be pinned above other windows (置顶)
@@ -120,7 +118,7 @@ export function setupTray({ getMainWindow }) {
   })
   ipcMain.handle('quick:openNote', (_e, id) => {
     openMainWindow()
-    const w = mainWindowRef()
+    const w = mainWindowRef?.()
     if (w) w.webContents.send('app:openNote', id)
     hideQuick()
     return true
@@ -160,8 +158,10 @@ export function refreshTrayMenu() {
     {
       label: pomoLabel,
       click: () => {
+        // the pomodoro lives in the minimal card — a window of its own
+        if (openFocusRef) { openFocusRef(); return }
         openMainWindow()
-        const w = mainWindowRef()
+        const w = mainWindowRef?.()
         if (w) w.webContents.send('app:command', 'open-pomodoro')
       }
     },
@@ -357,8 +357,16 @@ export function hideQuick() {
   if (quickWin && quickWin.isVisible()) quickWin.hide()
 }
 
+/**
+ * Bring the normal window to the front.
+ *
+ * The main process owns the rule about the minimal mode (coexisting or
+ * not), so the work is delegated there. The local fallback keeps the tray
+ * usable if the app is wired up without it.
+ */
 export function openMainWindow() {
-  const w = mainWindowRef()
+  if (revealMainRef) { revealMainRef(); return }
+  const w = mainWindowRef?.()
   if (w) {
     if (w.isMinimized()) w.restore()
     w.show()
@@ -398,7 +406,7 @@ async function quickAddFromPanel(payload) {
     const title = lines[0].slice(0, 60) || '未命名便签'
     const content = lines.slice(1).join('\n')
     const note = createNote({ title, content, color: payload.color || 'yellow' })
-    const w = mainWindowRef()
+    const w = mainWindowRef?.()
     if (w) w.webContents.send('db:changed')
     return note
   }
@@ -424,7 +432,7 @@ async function quickAddFromPanel(payload) {
   rememberPanelTask(task.id)
   refreshTrayMenu()
   updateTrayTitle()
-  const w = mainWindowRef()
+  const w = mainWindowRef?.()
   if (w) w.webContents.send('db:changed')
   return task
 }

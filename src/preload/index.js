@@ -99,7 +99,6 @@ contextBridge.exposeInMainWorld('api', {
     close: () => ipcRenderer.invoke('win:close'),
     minimize: () => ipcRenderer.invoke('win:minimize'),
     toggleAlwaysOnTop: () => ipcRenderer.invoke('win:toggleAlwaysOnTop'),
-    setCompact: (on) => ipcRenderer.invoke('win:setCompact', on),
     ensureBounds: (rect) => ipcRenderer.invoke('win:ensureBounds', rect)
   },
   // events
@@ -108,11 +107,23 @@ contextBridge.exposeInMainWorld('api', {
   onOpenTask: on('app:openTask'),
   onOpenNote: on('app:openNote'),
   onThemeChanged: on('theme:changed'),
+  onLanguageChanged: on('lang:changed'),
+  onFocusState: on('focus:state'),
   onPomodoroTick: on('pomodoro:tick'),
   onQuickShow: on('quick:show'),
   onWeatherChanged: on('weather:changed'),
   onQuickSectionOrder: on('quick:sectionOrder'),
-  onFocusMode: on('app:focusMode'),
+  // the pomodoro minimal mode — a window of its own, locked to 320×140
+  focus: {
+    state: () => ipcRenderer.invoke('app:windowsState'),
+    // run a menu command the way the menu bar does (test builds only —
+    // the handler exists only when TODOMENU_TEST is set)
+    testCommand: (cmd) => ipcRenderer.invoke('test:command', cmd),
+    open: () => ipcRenderer.invoke('focus:open'),
+    close: () => ipcRenderer.invoke('focus:close'),
+    isOpen: () => ipcRenderer.invoke('focus:isOpen'),
+    togglePin: () => ipcRenderer.invoke('focus:togglePin')
+  },
   // quick panel surface
   quickData: () => ipcRenderer.invoke('quick:data'),
   quickAdd: (p) => ipcRenderer.invoke('tray:quickAdd', p),

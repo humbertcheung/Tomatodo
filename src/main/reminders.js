@@ -10,10 +10,14 @@ let timer = null
 let firedKeys = new Set()
 let mainWindowRef = null
 let trayRef = null
+// the main process hands over the "bring the normal window to the front"
+// funnel (it knows about the minimal mode and the coexist rule)
+let revealMainRef = null
 
-export function startReminders({ getWindow, tray }) {
+export function startReminders({ getWindow, tray, revealMainWindow }) {
   mainWindowRef = getWindow
   trayRef = tray
+  revealMainRef = revealMainWindow
   // restore fired keys for today so restarts don't double-fire
   const dayKey = new Date().toISOString().slice(0, 10)
   const saved = getSetting(`fired_${dayKey}`, [])
@@ -79,6 +83,7 @@ function fireOnce(key, body, whenISO) {
     silent: !getSetting('play_completion_sound', true) ? false : false
   })
   n.on('click', () => {
+    if (revealMainRef) { revealMainRef(); return }
     const w = mainWindowRef ? mainWindowRef() : null
     if (w) { w.show(); w.focus() }
   })

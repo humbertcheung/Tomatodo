@@ -1,38 +1,100 @@
 <script setup>
-import { computed } from 'vue'
-import { state, pomoStart, pomoPause, pomoReset, exitFocus } from '../store'
-import { ref, onMounted } from 'vue'
-import { t } from '../i18n'
+import { computed, reactive, ref, onMounted, onBeforeUnmount } from 'vue'
+import { t, setLanguage } from '../i18n'
 import { Play, Pause, RotateCcw, Pin, PinOff, X } from 'lucide-vue-next'
 
+/**
+ * The pomodoro minimal mode.
+ *
+ * This window carries NOTHING but the tomato card — every other feature of
+ * the app belongs to the main window. It therefore keeps its own tiny
+ * state (the timer comes from the main process, which broadcasts it to
+ * every window) and never touches the main app's store.
+ */
 const tomatoImg = ref(null)
-onMounted(async () => { tomatoImg.value = await window.api.assetUrl('tomato-cutout.png') })
-const pomo = computed(() => state.pomodoro)
+const pinned = ref(false)
+// macOS draws the traffic lights INSIDE the content (hiddenInset) — the
+// strip keeps room for them; on Windows the window has a normal title bar
+const isMac = window.api?.platform === 'darwin'
+const pomo = reactive({ running: false, mode: 'work', remainingMs: 25 * 60 * 1000, totalMs: 25 * 60 * 1000, sessionsToday: 0 })
 
 const clock = computed(() => {
-  const s = Math.max(0, Math.round(pomo.value.remainingMs / 1000))
+  const s = Math.max(0, Math.round(pomo.remainingMs / 1000))
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 })
 
 // phase progress (elapsed fraction of the current pomodoro/break)
 const phasePct = computed(() => {
-  if (!pomo.value.totalMs) return 0
-  const p = 1 - pomo.value.remainingMs / pomo.value.totalMs
+  if (!pomo.totalMs) return 0
+  const p = 1 - pomo.remainingMs / pomo.totalMs
   return Math.max(0, Math.min(100, Math.round(p * 100)))
 })
 
-function toggleRun() {
-  if (pomo.value.running) pomoPause()
-  else pomoStart()
+async function toggleRun() {
+  const next = pomo.running ? await window.api.pomodoro.pause() : await window.api.pomodoro.start()
+  Object.assign(pomo, next)
 }
+async function resetPomo() {
+  Object.assign(pomo, await window.api.pomodoro.reset())
+}
+function exitFocus() {
+  window.api.focus.close()
+}
+async function togglePin() {
+  pinned.value = await window.api.focus.togglePin()
+}
+
+// the theme and the language come from the settings — the card has to look
+// the same as the rest of the app
+async function applyLook() {
+  try {
+    const settings = await window.api.settings.all()
+    const pref = settings.theme ?? 'system'
+    const dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    const lang = settings.language ?? 'system'
+    const sys = navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+    setLanguage(lang === 'system' ? sys : lang)
+  } catch { /* the defaults are fine */ }
+}
+
+// bumped when the language changes — the template depends on it, so the
+// card picks the new wording without being reopened
+const langTick = ref(0)
+
+function onKeydown(e) {
+  if (e.key === 'Escape') exitFocus()
+}
+
+let offTick = null
+let offTheme = null
+let offLang = null
+onMounted(async () => {
+  tomatoImg.value = await window.api.assetUrl('tomato-cutout.png')
+  await applyLook()
+  offTick = window.api.onPomodoroTick((p) => { Object.assign(pomo, p) })
+  offTheme = window.api.onThemeChanged((mode) => { document.documentElement.dataset.theme = mode })
+  offLang = window.api.onLanguageChanged((lang) => {
+    setLanguage(lang === 'en' ? 'en' : lang === 'system'
+      ? (navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en')
+      : lang)
+    langTick.value++
+  })
+  window.addEventListener('keydown', onKeydown)
+  Object.assign(pomo, await window.api.pomodoro.get())
+})
+onBeforeUnmount(() => {
+  offTick?.(); offTheme?.(); offLang?.()
+  window.removeEventListener('keydown', onKeydown)
+})
 </script>
 
 <template>
-  <div class="compact" :class="{ break: pomo.mode === 'break' }">
+  <div class="compact" :class="{ break: pomo.mode === 'break', mac: isMac }" :data-lang="langTick">
     <!-- traffic-light strip: draggable, pin lives at its right end -->
     <div class="light-strip">
-      <button class="pin-top" :class="{ on: state.pinned }" :aria-label="state.pinned ? t('pin.on') : t('pin.off')" @click="$emit('pin')">
-        <component :is="state.pinned ? Pin : PinOff" :size="14" />
+      <button class="pin-top" :class="{ on: pinned }" :aria-label="pinned ? t('pin.on') : t('pin.off')" @click="togglePin">
+        <component :is="pinned ? Pin : PinOff" :size="14" />
       </button>
     </div>
 
@@ -67,7 +129,7 @@ function toggleRun() {
           <button class="ctrl" :aria-label="pomo.running ? t('pomo.pause') : t('pomo.start')" @click="toggleRun">
             <component :is="pomo.running ? Pause : Play" :size="15" />
           </button>
-          <button class="ctrl" :aria-label="t('pomo.reset')" @click="pomoReset()">
+          <button class="ctrl" :aria-label="t('pomo.reset')" @click="resetPomo">
             <RotateCcw :size="15" />
           </button>
           <button class="ctrl exit" :aria-label="t('focus.exit')" @click="exitFocus">
@@ -79,13 +141,9 @@ function toggleRun() {
   </div>
 </template>
 
-<script>
-export default { emits: ['pin'] }
-</script>
-
 <style scoped>
 .compact {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 40;
   display: flex;
@@ -106,8 +164,10 @@ export default { emits: ['pin'] }
   -webkit-app-region: drag;
   display: flex;
   align-items: center;
-  padding: 0 6px 0 70px; /* left space for the system lights */
+  padding: 0 6px 0 8px;
 }
+/* room for the macOS system lights, which sit inside the content */
+.compact.mac .light-strip { padding-left: 70px; }
 .pin-top {
   margin-left: auto;
   -webkit-app-region: no-drag;

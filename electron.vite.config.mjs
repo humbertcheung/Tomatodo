@@ -35,7 +35,9 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
-          quick: resolve(__dirname, 'src/renderer/quick.html')
+          quick: resolve(__dirname, 'src/renderer/quick.html'),
+          // the pomodoro minimal mode — its own window, locked to 320×140
+          focus: resolve(__dirname, 'src/renderer/focus.html')
         }
       }
     }

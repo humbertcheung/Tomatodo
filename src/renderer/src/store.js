@@ -45,8 +45,9 @@ export async function initStore() {
   window.api.onPomodoroTick((p) => { Object.assign(state.pomodoro, p) })
   state.pomodoro = await window.api.pomodoro.get()
   window.api.onOpenNote((id) => { openNoteById(id) })
-  // the quick panel started the timer → show the minimal tomato card here
-  window.api.onFocusMode?.((on) => { if (on) openFocus(); else exitFocus() })
+  // the minimal card is a window of its own — the main process says when
+  // it opens and closes (it may be opened from the tray, too)
+  window.api.onFocusState?.((on) => { state.focusMode = !!on })
 }
 
 function applyLanguage() {
@@ -343,10 +344,8 @@ export async function removeAttachment(id) { await window.api.attachments.remove
 
 export async function pomoStart(mode = null, minutes = null) {
   Object.assign(state.pomodoro, await window.api.pomodoro.start(mode, minutes))
-  if (!state.focusMode) {
-    state.focusMode = true
-    window.api.window.setCompact(true).catch(() => {})
-  }
+  // the minimal mode is a window of its own — the main window keeps its size
+  openFocus()
 }
 export async function pomoPause() {
   Object.assign(state.pomodoro, await window.api.pomodoro.pause())
@@ -355,17 +354,16 @@ export async function pomoReset(mode = null) {
   Object.assign(state.pomodoro, await window.api.pomodoro.reset(mode))
   if (mode) exitFocus()
 }
+/** close the minimal tomato card (its own window) */
 export function exitFocus() {
-  if (!state.focusMode) return
   state.focusMode = false
-  window.api.window.setCompact(false).catch(() => {})
+  window.api.focus.close().catch(() => {})
 }
 
-/** open the focus view without necessarily starting the timer */
+/** show the minimal tomato card — the pomodoro lives there */
 export function openFocus() {
-  if (state.focusMode) return
   state.focusMode = true
-  window.api.window.setCompact(true).catch(() => {})
+  window.api.focus.open().catch(() => {})
 }
 
 export async function togglePin() {

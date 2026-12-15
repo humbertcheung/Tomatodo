@@ -36,3 +36,6 @@ npm-debug.log*
 # widget build output (regenerate with npm run widget:build)
 widget/build/
 resources/widget/
+
+# agent workspace (not part of the app)
+.zcode/

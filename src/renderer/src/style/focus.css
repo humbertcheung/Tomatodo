@@ -1,0 +1,11 @@
+/* The pomodoro minimal mode — a fixed 320×140 window, nothing but the card */
+html, body, #focus-app { height: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font-stack);
+  color: var(--fg-text);
+  -webkit-font-smoothing: antialiased;
+  /* the card is a fixed layout — nothing in here may be selected or dragged */
+  user-select: none;
+  overflow: hidden;
+}

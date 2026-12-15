@@ -31,6 +31,10 @@ export function getPomodoro() {
 
 let tickHook = null
 export function setPomodoroTickHook(fn) { tickHook = fn }
+// clicking the notification brings the normal window forward (the minimal
+// card is a pomodoro surface — a system notification belongs to the app)
+let clickHook = null
+export function setPomodoroClickHook(fn) { clickHook = fn }
 
 function broadcast() {
   for (const w of BrowserWindow.getAllWindows()) {
@@ -76,7 +80,7 @@ function phaseComplete() {
 function notify(title, body) {
   try {
     const n = new Notification({ title, body, silent: getSetting('playSound', true) ? false : false })
-    n.on('click', () => { for (const w of BrowserWindow.getAllWindows()) { w.show(); w.focus() } })
+    n.on('click', () => { if (clickHook) { try { clickHook() } catch { /* ignore */ } } })
     n.show()
   } catch { /* notifications unavailable */ }
 }

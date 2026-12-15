@@ -9,6 +9,11 @@ import { getSetting, setSetting } from './db.js'
 let cache = { at: 0, data: null }
 const TTL = 30 * 60 * 1000
 
+// the main process hands over the "bring the normal window to the front"
+// funnel (it knows about the minimal mode and the coexist rule)
+let revealMainRef = null
+export function setWeatherRevealHook(fn) { revealMainRef = fn }
+
 function fetchJSON(url, timeoutMs = 8000) {
   return new Promise((resolve, reject) => {
     try {
@@ -231,7 +236,7 @@ export function notifySevereWeather(data) {
         title: 'Tomatodo · 恶劣天气提醒',
         body: `${data.city}: ${a}`
       })
-      n.on('click', () => { /* the main window is already the surface for this */ })
+      n.on('click', () => { if (revealMainRef) { try { revealMainRef() } catch { /* ignore */ } } })
       n.show()
     }
     setSetting('weatherAlertsFired', { date: today, items: [...(fired.date === today ? (fired.items || []) : []), ...fresh] })

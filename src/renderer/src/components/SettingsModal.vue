@@ -621,6 +621,13 @@ const bgPreview = computed(() => {
                 <input type="number" min="1" max="60" class="set-input time" :value="state.settings.pomodoroBreak ?? 5" @change="setSetting('pomodoroBreak', Math.max(1, Number($event.target.value) || 5))" />
               </div>
               <div class="set-hint">{{ t('pomo.title') }} · {{ t('pomo.sessions', { n: state.pomodoro.sessionsToday }) }}</div>
+              <div class="set-section-title">{{ t('pomo.minimalTitle') }}</div>
+              <label class="switch" :title="t('pomo.coexistHint')">
+                <input type="checkbox" :checked="state.settings.focusCoexist === true" @change="setSetting('focusCoexist', $event.target.checked)" />
+                <span class="switch-track"><span class="switch-knob"></span></span>
+                <span class="switch-label">{{ t('pomo.coexist') }}</span>
+              </label>
+              <div class="set-hint full">{{ t('pomo.coexistHint') }}</div>
             </template>
 
             <!-- weather -->
