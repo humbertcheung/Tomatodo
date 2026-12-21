@@ -220,6 +220,84 @@ try {
   })()`)
   check('nothing was cleared before the confirmation', notCleared.includes('要清空的内容'), notCleared.slice(0, 40))
 
+  /* ---- 2b. the same menu inside the sticky note popup ------------------ */
+  // the confirmation dialog of the clear action is still open — close it, its
+  // backdrop would sit over everything (and over the menu)
+  await evaluate(main, 'window.__todoDebug.state.dialog = null')
+  await pause(400)
+  await evaluate(main, `(async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const n = await window.api.notes.create({ title: '弹窗便签', content: '<p>一段文字</p><img src="' + png + '" style="max-width:100%;border-radius:8px;" />', color: 'yellow' });
+    window.__todoDebug.state.notePopupId = n.id;
+    await new Promise((r) => setTimeout(r, 800));
+    return 1;
+  })()`)
+  // the popup loads the note asynchronously — wait for its content
+  for (let i = 0; i < 40; i++) {
+    if (await evaluate(main, '!!document.querySelector(\'\.sp-content img\')')) break
+    await pause(250)
+  }
+  const popupOpen = await evaluate(main, '!!document.querySelector(\'\.sp-content\')')
+  check('the sticky note popup is open', popupOpen === true)
+  // put a picture into the popup's editor (the note itself carries no image)
+  await evaluate(main, `(() => {
+    const ed = document.querySelector('.sp-content');
+    ed.innerHTML = '<p>一段文字</p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" style="max-width:100%;border-radius:8px;" />';
+    return 1;
+  })()`)
+  await pause(400)
+
+  // right-click the picture inside the popup
+  await evaluate(main, `(() => {
+    const ed = document.querySelector('.sp-content');
+    const img = ed.querySelector('img');
+    const r = img.getBoundingClientRect();
+    img.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 10 }));
+    return 1;
+  })()`)
+  await pause(500)
+  const popupMenu = await evaluate(main, `(() => {
+    const m = document.querySelector('.note-menu');
+    if (!m) return { open: false };
+    const r = m.getBoundingClientRect();
+    const backdrop = document.querySelector('.ctx-backdrop');
+    const popup = document.querySelector('.sticky-pop');
+    const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return {
+      open: true,
+      items: [...m.querySelectorAll('.pop-item')].map((b) => b.textContent.trim()),
+      z: backdrop ? getComputedStyle(backdrop).zIndex : null,
+      popupZ: popup ? getComputedStyle(popup).zIndex : null,
+      onTop: !!el?.closest('.note-menu'),
+      atPoint: el ? (el.className || el.tagName) : null,
+      rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
+      menuParent: m.parentElement?.className
+    };
+  })()`)
+  check('the popup opens its own right-click menu', popupMenu.open === true, JSON.stringify(popupMenu.items))
+  check('the popup menu offers to copy the picture', (popupMenu.items || []).some((x) => x.includes('图片')), JSON.stringify(popupMenu.items))
+  check('the popup menu is not hidden behind the note window',
+    Number(popupMenu.z) > Number(popupMenu.popupZ) && popupMenu.onTop === true,
+    JSON.stringify(popupMenu))
+
+  // and the empty space of the popup offers to clear the note
+  await evaluate(main, `(() => {
+    document.querySelector('.ctx-backdrop')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const ed = document.querySelector('.sp-content');
+    const r = ed.getBoundingClientRect();
+    ed.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 10 }));
+    return 1;
+  })()`)
+  await pause(500)
+  const popupClear = await evaluate(main, `(() => {
+    const m = document.querySelector('.note-menu');
+    return { open: !!m, items: [...(m?.querySelectorAll('.pop-item') || [])].map((b) => b.textContent.trim()) };
+  })()`)
+  check('the popup offers to clear the note too', popupClear.items.some((x) => x.includes('清空')), JSON.stringify(popupClear.items))
+
+  await evaluate(main, 'window.__todoDebug.state.notePopupId = null')
+  await pause(400)
+
   /* ---- 3. the sounds ------------------------------------------------- */
   await evaluate(main, 'window.__todoDebug.state.settingsOpen = true')
   await pause(700)

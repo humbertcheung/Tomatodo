@@ -34,7 +34,9 @@ const emit = defineEmits(['close', 'pick'])
 </template>
 
 <style scoped>
-.ctx-backdrop { position: fixed; inset: 0; z-index: 120; }
+/* above the sticky note popup (300) — the menu opens INSIDE the popup too,
+   and must not disappear behind it (the formula menu uses 320 as well) */
+.ctx-backdrop { position: fixed; inset: 0; z-index: 320; }
 .note-menu { min-width: 132px; padding: 4px; }
 .pop-item {
   display: flex;
