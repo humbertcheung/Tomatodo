@@ -66,9 +66,8 @@ function createMainWindow() {
     }
   })
   mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
-  mainWindow.once('ready-to-show', () => { mainWindow.show(); startMenuGuard() })
-  mainWindow.on('show', () => startMenuGuard())
-  mainWindow.on('hide', () => { stopMenuGuard(); stopKeepOnTop() })
+  mainWindow.once('ready-to-show', () => mainWindow.show())
+  mainWindow.on('hide', () => stopKeepOnTop())
   mainWindow.on('close', (e) => {
     // close-to-tray keeps menu bar presence (observed "app icon in Dock / Menu Bar" behavior)
     if (!quitting && db.getSetting('closeToTray', true) && db.getSetting('showTray', true)) {
@@ -2350,71 +2349,13 @@ function createMainWindow() {
 /* ---------- keeping a window on top ---------- */
 
 /**
- * The menu bar must not push the window down.
+ * The pinned window floats above the other apps' windows.
  *
- * With the Dock icon hidden the app is a MENU BAR APP: it owns no menu bar
- * of its own, so macOS orders its windows BELOW the windows of the frontmost
- * regular app. When the auto-hidden menu bar pops up at the top of the
- * screen, that app is activated — its windows are raised and the Tomatodo
- * window visibly drops a layer.
- *
- * The fix: while the pointer is at the top of the screen (the strip where
- * the menu bar appears) the window floats, so it stays in front. The moment
- * the pointer leaves, it goes back to the normal layer — the app stays
- * click-through and out of the way the rest of the time.
- */
-let menuGuard = null
-let windowLevel = null   // what the window is set to right now
-let userPinned = false   // the user pinned the window (the 置顶 button)
-
-function setWindowLevel(level) {
-  if (windowLevel === level) return
-  windowLevel = level
-  const w = mainWindow
-  if (!w || w.isDestroyed()) return
-  try {
-    if (level) w.setAlwaysOnTop(true, level)
-    else w.setAlwaysOnTop(false)
-  } catch { /* ignore */ }
-}
-
-function menuGuardTick() {
-  const w = mainWindow
-  if (!w || w.isDestroyed() || !w.isVisible()) { stopMenuGuard(); return }
-  // the user pinned the window → it floats, always
-  if (userPinned) { setWindowLevel('floating'); return }
-  // a regular app owns the menu bar → the reveal changes nothing
-  let menuBarApp = false
-  try { menuBarApp = !!db.getSetting('hideDockIcon', false) } catch { /* ignore */ }
-  if (!menuBarApp) { setWindowLevel(false); return }
-  let near = false
-  try {
-    const p = screen.getCursorScreenPoint()
-    const d = screen.getDisplayMatching(w.getBounds())
-    // the pointer is in the strip where the menu bar slides in
-    near = (p.y - d.bounds.y) <= 10
-  } catch { /* ignore */ }
-  setWindowLevel(near ? 'floating' : false)
-}
-
-function startMenuGuard() {
-  if (menuGuard) return
-  menuGuard = setInterval(menuGuardTick, 250)
-}
-function stopMenuGuard() {
-  if (!menuGuard) return
-  clearInterval(menuGuard)
-  menuGuard = null
-}
-
-/**
  * macOS demotes a background app's floating window: when another app is
- * activated (and that is exactly what happens when the auto-hidden menu bar
- * pops up at the top of the screen) the window drops back to the normal
- * layer and ends up BEHIND the app that took over.
- *
- * The pin therefore re-asserts the floating level while the app is in the
- * background — a pinned window must never slide down a layer.
+ * activated the window drops back to the normal layer and ends up BEHIND
+ * the app that took over. The pin therefore re-asserts the floating level
+ * while the app is in the background — a pinned window must never slide
+ * down a layer.
  */
 let topWatch = null
 function keepOnTop() {
@@ -2424,7 +2365,6 @@ function keepOnTop() {
     if (!w || w.isDestroyed() || !w.isAlwaysOnTop()) { stopKeepOnTop(); return }
     // in the foreground macOS keeps the level by itself
     if (w.isFocused()) return
-    windowLevel = 'floating'
     try { w.setAlwaysOnTop(true, 'floating') } catch { /* ignore */ }
   }, 1200)
 }
@@ -3185,10 +3125,8 @@ function registerIpc() {
   h('win:toggleAlwaysOnTop', () => {
     if (!mainWindow) return false
     const on = !mainWindow.isAlwaysOnTop()
-    userPinned = on
-    windowLevel = on ? 'floating' : false
     mainWindow.setAlwaysOnTop(on, 'floating')
-    if (on) { keepOnTop(); startMenuGuard() } else { stopKeepOnTop(); setWindowLevel(false) }
+    if (on) keepOnTop(); else stopKeepOnTop()
     return mainWindow.isAlwaysOnTop()
   })
   /* ---------- the pomodoro minimal mode (its own window) ---------- */
@@ -3210,6 +3148,7 @@ function registerIpc() {
   // cannot press a native accelerator)
   if (process.env.TODOMENU_TEST) {
     h('test:command', (cmd) => { sendCommand(cmd); return true })
+    h('test:moveTop', () => { mainWindow && mainWindow.moveTop(); return true })
     // let a probe end a phase without waiting for the clock
     h('test:phaseEnd', (mode) => { broadcast('pomo:phaseEnd', { mode: mode || 'work' }); return true })
     // what does the clipboard carry right now?
@@ -3282,6 +3221,10 @@ app.whenReady().then(() => {
   repairNotePreviews()
   // the speech keys of an older version (one set) become the two sets
   migrateSpeechKeys()
+  // the Dock icon stays now (an app without it is a menu bar app — its
+  // windows are ordered below the frontmost regular app's, and the menu bar
+  // popping up pushes the window down a layer)
+  try { db.setSetting('hideDockIcon', false) } catch { /* ignore */ }
 
   // scheduled backups (also catches a slot missed while the app was closed)
   startBackupScheduler()
@@ -3295,11 +3238,11 @@ app.whenReady().then(() => {
   // dock/window icon (dev shows the default Electron icon otherwise)
   setDockIcon()
 
-  // menu-bar-app style: a hidden Dock icon is persisted in the settings and
-  // re-applied on every start (the app stays fully usable from the tray)
-  if (process.platform === 'darwin' && app.dock && db.getSetting('hideDockIcon', false)) {
-    try { app.dock.hide() } catch { /* cosmetic */ }
-  }
+  // The Dock icon stays on purpose: an app without it is a MENU BAR APP —
+  // it owns no menu bar, so macOS orders its windows BELOW the windows of
+  // the frontmost regular app, and the auto-hidden menu bar popping up
+  // pushes the window down a layer. As a normal app the menu bar belongs
+  // to us: the reveal activates us and the window keeps its place.
 
   // sync mini-language with saved preference
   const langPref = db.getSetting('language', 'system')

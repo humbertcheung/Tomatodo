@@ -125,6 +125,7 @@ contextBridge.exposeInMainWorld('api', {
     testCommand: (cmd) => ipcRenderer.invoke('test:command', cmd),
     testClipboard: () => ipcRenderer.invoke('test:clipboard'),
     testPhaseEnd: (mode) => ipcRenderer.invoke('test:phaseEnd', mode),
+    testMoveTop: () => ipcRenderer.invoke('test:moveTop'),
     open: () => ipcRenderer.invoke('focus:open'),
     close: () => ipcRenderer.invoke('focus:close'),
     isOpen: () => ipcRenderer.invoke('focus:isOpen'),

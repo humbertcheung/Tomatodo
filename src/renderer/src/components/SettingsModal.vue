@@ -53,17 +53,6 @@ async function toggleLogin(e) {
 }
 
 /** 隐藏 / 还原 Dock 栏图标 — the app keeps running as a menu-bar app */
-async function toggleDock(e) {
-  const on = e.target.checked
-  const ok = await window.api.setDockHidden(on)
-  if (ok) {
-    await setSetting('hideDockIcon', on)
-    toast(t('settings.saved'))
-  } else {
-    e.target.checked = !on
-  }
-}
-
 async function onExport() {
   await window.api.exportData()
 }
@@ -557,11 +546,6 @@ const bgPreview = computed(() => {
               <label class="set-row check-row">
                 <input type="checkbox" class="set-check" :checked="state.settings.showTray ?? true" @change="setSetting('showTray', $event.target.checked)" />
                 <span>{{ t('settings.showTray') }}</span>
-              </label>
-              <label class="switch" :title="t('settings.hideDockHint')">
-                <input type="checkbox" :checked="!!state.settings.hideDockIcon" @change="toggleDock" />
-                <span class="switch-track"><span class="switch-knob"></span></span>
-                <span class="switch-label">{{ t('settings.hideDock') }}</span>
               </label>
               <div class="set-row wrap">
                 <label>{{ t('settings.trayIconStyle') }}</label>
