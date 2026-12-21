@@ -90,6 +90,13 @@ const messages = {
       pinned: '已置顶',
       pin: '置顶',
       unpin: '取消置顶',
+      // the right-click menu of the editors
+      menuCopy: '复制',
+      menuCopyImage: '复制图片',
+      menuClear: '清空内容',
+      menuClearTitle: '清空便签内容',
+      menuClearMessage: '便签的内容会被全部删除，这一步无法撤销。',
+      menuClearConfirm: '清空',
       delete: '删除便签',
       copyAll: '复制全文',
       deleted: '便签已删除',
@@ -184,6 +191,7 @@ const messages = {
       breakMin: '休息时长（分钟）',
       openApp: '打开番茄钟',
       minimalTitle: '极简模式',
+      switchModeHint: '切换专注 / 休息',
       coexist: '允许极简模式与主窗口共存',
       coexistHint: '极简模式是一个独立的迷你窗口（尺寸锁定），只显示番茄钟。默认不共存：极简模式独占屏幕，需要主窗口时会先关闭极简窗口再打开主窗口。打开这个开关后两者可以同时存在，触发主窗口功能时主窗口会置顶显示。'
     },
@@ -431,6 +439,11 @@ const messages = {
       untitled: 'Untitled note',
       search: 'Search notes (title & content)', empty: 'No notes yet — capture one from the menu bar',
       noResults: 'No matching notes', pinned: 'Pinned', pin: 'Pin', unpin: 'Unpin',
+      // the right-click menu of the editors
+      menuCopy: 'Copy', menuCopyImage: 'Copy Image', menuClear: 'Clear Content',
+      menuClearTitle: 'Clear the note',
+      menuClearMessage: 'Everything in the note is deleted — this cannot be undone.',
+      menuClearConfirm: 'Clear',
       delete: 'Delete note',
       copyAll: 'Copy full text', copied: 'Note copied to the clipboard', deleted: 'Note deleted', saveFailed: 'Could not save the note document', updated: 'Updated', colors: 'Color', count: '{n} notes'
     },
@@ -510,6 +523,7 @@ const messages = {
       title: 'Pomodoro', work: 'Focus', break: 'Break', start: 'Start', pause: 'Pause', reset: 'Reset', resume: 'Resume',
       sessions: '{n} pomodoros today', workMin: 'Focus length (min)', breakMin: 'Break length (min)', openApp: 'Open Pomodoro',
       minimalTitle: 'Minimal mode',
+      switchModeHint: 'Switch focus / break',
       coexist: 'Let the minimal mode and the main window coexist',
       coexistHint: 'The minimal mode is a separate mini window (size locked) that shows the pomodoro only. Off by default: the minimal mode owns the screen and is closed before the main window opens. Turn this on to let both live side by side — a main-window action then raises the main window in front.'
     },

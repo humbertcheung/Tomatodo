@@ -113,6 +113,23 @@ export function startPomodoro(mode = null, minutes = null) {
   return getPomodoro()
 }
 
+/**
+ * Switch the phase by hand: work → break → work.
+ *
+ * The automatic switch happens when a phase runs out (work → break, break →
+ * work) and the next phase waits for a manual start. This is the manual
+ * counterpart: "I want my break now" — the countdown restarts with the
+ * length of the new phase and the run state is kept (a running timer keeps
+ * running, a paused one stays paused).
+ */
+export function switchPomodoroMode() {
+  state.mode = state.mode === 'work' ? 'break' : 'work'
+  state.totalMs = state.mode === 'break' ? breakMs() : workMs()
+  state.remainingMs = state.totalMs
+  broadcast()
+  return getPomodoro()
+}
+
 export function pausePomodoro() {
   state.running = false
   stopTimer()

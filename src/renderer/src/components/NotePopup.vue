@@ -15,7 +15,9 @@ import { handleMarkdownKeydown, handleMarkdownInput, handleMarkdownCompositionEn
 import { tryMarkdownPaste } from '../lib/markdown-paste'
 import { speech, cancelDictation, stopSpeech } from '../lib/speech'
 import { useImageTools } from '../lib/image-tools'
+import { useNoteMenu } from '../lib/note-menu'
 import RichToolbar from './RichToolbar.vue'
+import NoteMenu from './NoteMenu.vue'
 import ImageLightbox from './ImageLightbox.vue'
 import { X, Trash2, Copy } from 'lucide-vue-next'
 
@@ -41,6 +43,27 @@ const {
   onScroll: onImgScroll,
   closePreview
 } = useImageTools(editor)
+
+// the right-click menu of the editor: copy the image / copy the text /
+// clear the note (with a confirmation)
+const {
+  menu: noteMenu,
+  close: closeNoteMenu,
+  onContextMenu: onEditorContextMenu,
+  pick: onNoteMenuPick
+} = useNoteMenu(editor, {
+  onClear: async () => {
+    const ok = await askConfirm({
+      title: t('note.menuClearTitle'),
+      message: t('note.menuClearMessage'),
+      ok: t('note.menuClearConfirm'),
+      danger: true
+    })
+    if (!ok) return
+editor.value.innerHTML = ''
+    scheduleSave()
+  }
+})
 let resizeState = null
 
 // per-note window geometry is persisted so size/position survive reopening
@@ -359,6 +382,7 @@ onBeforeUnmount(() => {
             @click="onEditorClick"
             @change.capture="onEditorChange"
             @mousedown="onImgMouseDown"
+          @contextmenu="onEditorContextMenu"
             @dblclick="onEditorDblClick"
             @scroll="onImgScroll"
           ></div>
@@ -383,6 +407,10 @@ onBeforeUnmount(() => {
       <div class="sp-resize" @mousedown="onResizeDown"></div>
 
       <ImageLightbox :src="imgPreview.src" :open="imgPreview.open" @close="closePreview" />
+    <NoteMenu
+      :open="noteMenu.open" :x="noteMenu.x" :y="noteMenu.y" :items="noteMenu.items"
+      @close="closeNoteMenu" @pick="onNoteMenuPick"
+    />
     </div>
   </Teleport>
 </template>

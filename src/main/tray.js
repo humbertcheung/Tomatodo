@@ -251,11 +251,29 @@ function rememberQuickSize() {
   }, 400)
 }
 
-/** apply the pinned (always-on-top) state to the panel */
+/**
+ * Apply the pinned (always-on-top) state to the panel.
+ *
+ * macOS demotes a background app's floating window — when another app is
+ * activated (the auto-hidden menu bar popping up does exactly that) the
+ * panel would slide down a layer. A pinned panel therefore re-asserts its
+ * level while it is in the background.
+ */
+let quickTopWatch = null
 function applyQuickPin() {
   if (!quickWin || quickWin.isDestroyed()) return
   const pinned = !!getSetting('quickPanelPinned', false)
   quickWin.setAlwaysOnTop(pinned, 'floating')
+  if (quickTopWatch) { clearInterval(quickTopWatch); quickTopWatch = null }
+  if (!pinned) return
+  quickTopWatch = setInterval(() => {
+    if (!quickWin || quickWin.isDestroyed() || !quickWin.isAlwaysOnTop()) {
+      if (quickTopWatch) { clearInterval(quickTopWatch); quickTopWatch = null }
+      return
+    }
+    if (quickWin.isFocused()) return
+    try { quickWin.setAlwaysOnTop(true, 'floating') } catch { /* ignore */ }
+  }, 1200)
 }
 
 function ensureQuickWindow() {

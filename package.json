@@ -1,7 +1,7 @@
 {
   "name": "todo-menubar",
   "productName": "Tomatodo",
-  "version": "2.6.3",
+  "version": "2.6.4",
   "description": "A local to-do app inspired by Microsoft To Do's feature set, with a first-class macOS menu bar (tray) experience",
   "main": "out/main/index.js",
   "author": "humbertcheung",
@@ -22,7 +22,9 @@
     "widget:build": "node widget/generate-project.mjs && cd widget && xcodebuild -project TomatodoWidget.xcodeproj -scheme TomatodoWidget -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY=\"\" build",
     "widget:bundle": "node scripts/bundle-widget.mjs",
     "test:markdown-live": "node scripts/test-markdown-live.mjs",
-    "test:focus": "node scripts/test-focus.mjs"
+    "test:focus": "node scripts/test-focus.mjs",
+    "test:notes": "node scripts/test-notes.mjs",
+    "install:mac": "sh scripts/install-mac.sh"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.1",

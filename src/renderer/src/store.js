@@ -347,6 +347,11 @@ export async function pomoStart(mode = null, minutes = null) {
   // the minimal mode is a window of its own — the main window keeps its size
   openFocus()
 }
+/** switch the phase by hand — 专注 ↔ 休息 */
+export async function pomoSwitchMode() {
+  Object.assign(state.pomodoro, await window.api.pomodoro.switchMode())
+  return state.pomodoro.mode
+}
 export async function pomoPause() {
   Object.assign(state.pomodoro, await window.api.pomodoro.pause())
 }

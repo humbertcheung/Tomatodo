@@ -12,7 +12,7 @@ import { buildAppMenu } from './menu'
 import { startReminders, stopReminders } from './reminders'
 import { setMiniLang } from '@shared/i18n-mini'
 import { deriveNextOccurrence } from '@shared/recurrence'
-import { getPomodoro, startPomodoro, pausePomodoro, resetPomodoro, restorePomodoro, setPomodoroTickHook, setPomodoroClickHook } from './pomodoro'
+import { getPomodoro, startPomodoro, pausePomodoro, resetPomodoro, restorePomodoro, switchPomodoroMode, setPomodoroTickHook, setPomodoroClickHook } from './pomodoro'
 import { getWeather, invalidateWeatherCache, setWeatherRevealHook } from './weather'
 import { startWidgetServer } from './widget-server.js'
 import { htmlToRtf, htmlToText, rtfToHtml } from '@shared/rtf'
@@ -22,6 +22,8 @@ import { backupStatus, backupStatusAfter, runBackup, restoreFromBackup, openBack
 let mainWindow = null
 let focusWindow = null
 let quitting = false
+// the card's pin: floating (the default) or the topmost layer
+let cardPinned = false
 
 /**
  * The pomodoro minimal mode is a window of its own — locked to 320×140.
@@ -2343,6 +2345,34 @@ function createMainWindow() {
   }
 }
 
+/* ---------- keeping a window on top ---------- */
+
+/**
+ * macOS demotes a background app's floating window: when another app is
+ * activated (and that is exactly what happens when the auto-hidden menu bar
+ * pops up at the top of the screen) the window drops back to the normal
+ * layer and ends up BEHIND the app that took over.
+ *
+ * The pin therefore re-asserts the floating level while the app is in the
+ * background — a pinned window must never slide down a layer.
+ */
+let topWatch = null
+function keepOnTop() {
+  if (topWatch) return
+  topWatch = setInterval(() => {
+    const w = mainWindow
+    if (!w || w.isDestroyed() || !w.isAlwaysOnTop()) { stopKeepOnTop(); return }
+    // in the foreground macOS keeps the level by itself
+    if (w.isFocused()) return
+    try { w.setAlwaysOnTop(true, 'floating') } catch { /* ignore */ }
+  }, 1200)
+}
+function stopKeepOnTop() {
+  if (!topWatch) return
+  clearInterval(topWatch)
+  topWatch = null
+}
+
 /* ---------- the pomodoro minimal mode (its own window) ---------- */
 
 /**
@@ -2380,6 +2410,10 @@ function createFocusWindow() {
   focusWindow.loadFile(path.join(__dirname, '../renderer/focus.html'))
   // belt and braces — a stray resize snaps straight back
   focusWindow.setResizable(false)
+  // the card floats above the other apps (it is a 320×140 pomodoro card —
+  // it must stay visible while the user works in something else); the pin
+  // button raises it even further, above the menu bar
+  focusWindow.setAlwaysOnTop(true, 'floating')
   focusWindow.on('resize', () => {
     if (!focusWindow || focusWindow.isDestroyed()) return
     const b = focusWindow.getBounds()
@@ -2438,6 +2472,11 @@ export function revealMainWindow() {
   if (mainWindow.isMinimized()) mainWindow.restore()
   mainWindow.show()
   mainWindow.focus()
+  // a pinned window keeps its level (macOS may have dropped it while the
+  // app was in the background)
+  if (mainWindow.isAlwaysOnTop()) {
+    try { mainWindow.setAlwaysOnTop(true, 'floating') } catch { /* ignore */ }
+  }
   try { mainWindow.moveTop() } catch { /* not on every platform */ }
   return true
 }
@@ -2934,6 +2973,8 @@ function registerIpc() {
   h('pomodoro:start', (mode, minutes) => { updateTrayTitle(); return startPomodoro(mode, minutes) })
   h('pomodoro:pause', () => { updateTrayTitle(); return pausePomodoro() })
   h('pomodoro:reset', (mode) => { updateTrayTitle(); return resetPomodoro(mode) })
+  // switch the phase by hand (专注 ↔ 休息)
+  h('pomodoro:switchMode', () => { updateTrayTitle(); return switchPomodoroMode() })
 
   // weather
   h('weather:refresh', async () => {
@@ -2970,6 +3011,33 @@ function registerIpc() {
       const buf = fs.readFileSync(filePath)
       return `data:${mime};base64,${buf.toString('base64')}`
     } catch { return null }
+  })
+
+  // write plain text to the clipboard (the note's own line structure)
+  h('clipboard:writeText', (text) => {
+    try {
+      if (typeof text !== 'string' || !text) return false
+      const { clipboard } = require('electron')
+      clipboard.writeText(text)
+      return true
+    } catch { return false }
+  })
+
+  // copy a picture (a data URL) to the clipboard — it can then be pasted
+  // into Mail, Word or any other app
+  h('clipboard:writeImage', async (dataUrl) => {
+    try {
+      if (typeof dataUrl !== 'string') return false
+      const m = dataUrl.match(/^data:image\/(png|jpe?g|gif|webp|bmp|svg\+xml);base64,(.+)$/i)
+      if (!m) return false
+      const buf = Buffer.from(m[2], 'base64')
+      if (!buf.length) return false
+      const { clipboard, nativeImage } = require('electron')
+      const img = nativeImage.createFromBuffer(buf)
+      if (img.isEmpty()) return false
+      clipboard.writeImage(img)
+      return true
+    } catch { return false }
   })
 
   // grow the app window so a sticky note can never overflow the viewport
@@ -3055,18 +3123,23 @@ function registerIpc() {
   h('win:minimize', () => mainWindow && mainWindow.minimize())
   h('win:toggleAlwaysOnTop', () => {
     if (!mainWindow) return false
-    mainWindow.setAlwaysOnTop(!mainWindow.isAlwaysOnTop())
+    const on = !mainWindow.isAlwaysOnTop()
+    mainWindow.setAlwaysOnTop(on, 'floating')
+    if (on) keepOnTop(); else stopKeepOnTop()
     return mainWindow.isAlwaysOnTop()
   })
   /* ---------- the pomodoro minimal mode (its own window) ---------- */
   h('focus:open', () => openFocusWindow())
   h('focus:close', () => closeFocusWindow())
   h('focus:isOpen', () => isFocusWindowOpen())
-  // the card can float above the other apps while the user works
+  // the card floats by default; the pin button raises it to the topmost
+  // layer (it covers the menu bar too) and back again.
+  // Electron has no getter for the level — the state is kept here.
   h('focus:togglePin', () => {
     if (!focusWindow || focusWindow.isDestroyed()) return false
-    focusWindow.setAlwaysOnTop(!focusWindow.isAlwaysOnTop())
-    return focusWindow.isAlwaysOnTop()
+    cardPinned = !cardPinned
+    focusWindow.setAlwaysOnTop(true, cardPinned ? 'screen-saver' : 'floating')
+    return cardPinned
   })
   // the single funnel for "bring the normal window to the front"
   h('app:revealMain', () => revealMainWindow())
@@ -3074,6 +3147,17 @@ function registerIpc() {
   // cannot press a native accelerator)
   if (process.env.TODOMENU_TEST) {
     h('test:command', (cmd) => { sendCommand(cmd); return true })
+    // what does the clipboard carry right now?
+    h('test:clipboard', () => {
+      try {
+        const { clipboard } = require('electron')
+        const img = clipboard.readImage()
+        return {
+          text: clipboard.readText(),
+          imageSize: img && !img.isEmpty() ? { width: img.getSize().width, height: img.getSize().height } : null
+        }
+      } catch { return { text: '', imageSize: null } }
+    })
   }
   // read-only: where the two windows are (used by the UI checks)
   h('app:windowsState', () => {

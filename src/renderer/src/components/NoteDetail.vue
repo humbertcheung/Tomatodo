@@ -9,7 +9,9 @@ import { MATH_CLASS } from '../lib/math'
 import { handleMarkdownKeydown, handleMarkdownInput, handleMarkdownCompositionEnd, commitInline, syncTaskBox, cleanMarkdownHtml, mergeCodeBlocks } from '../lib/markdown-rules'
 import { tryMarkdownPaste } from '../lib/markdown-paste'
 import { useImageTools } from '../lib/image-tools'
+import { useNoteMenu } from '../lib/note-menu'
 import RichToolbar from './RichToolbar.vue'
+import NoteMenu from './NoteMenu.vue'
 import ImageLightbox from './ImageLightbox.vue'
 import { X, Pin, PinOff, Trash2 } from 'lucide-vue-next'
 
@@ -36,6 +38,27 @@ const {
   onScroll: onImgScroll,
   closePreview
 } = useImageTools(contentEl)
+
+// the right-click menu of the editor: copy the image / copy the text /
+// clear the note (with a confirmation)
+const {
+  menu: noteMenu,
+  close: closeNoteMenu,
+  onContextMenu: onEditorContextMenu,
+  pick: onNoteMenuPick
+} = useNoteMenu(contentEl, {
+  onClear: async () => {
+    const ok = await askConfirm({
+      title: t('note.menuClearTitle'),
+      message: t('note.menuClearMessage'),
+      ok: t('note.menuClearConfirm'),
+      danger: true
+    })
+    if (!ok) return
+contentEl.value.innerHTML = ''
+    scheduleSave()
+  }
+})
 
 function setContent(html) {
   nextTick(() => {
@@ -246,6 +269,7 @@ function fmtDate(iso) {
           @click="onContentClick"
           @change.capture="onContentChange"
           @mousedown="onImgMouseDown"
+          @contextmenu="onEditorContextMenu"
           @dblclick="onContentDblClick"
           @scroll="onImgScroll"
         ></div>
@@ -265,6 +289,10 @@ function fmtDate(iso) {
     </div>
 
     <ImageLightbox :src="imgPreview.src" :open="imgPreview.open" @close="closePreview" />
+    <NoteMenu
+      :open="noteMenu.open" :x="noteMenu.x" :y="noteMenu.y" :items="noteMenu.items"
+      @close="closeNoteMenu" @pick="onNoteMenuPick"
+    />
   </div>
 </template>
 

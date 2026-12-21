@@ -69,7 +69,8 @@ contextBridge.exposeInMainWorld('api', {
     get: () => ipcRenderer.invoke('pomodoro:get'),
     start: (mode, minutes) => ipcRenderer.invoke('pomodoro:start', mode, minutes),
     pause: () => ipcRenderer.invoke('pomodoro:pause'),
-    reset: (mode) => ipcRenderer.invoke('pomodoro:reset', mode)
+    reset: (mode) => ipcRenderer.invoke('pomodoro:reset', mode),
+    switchMode: () => ipcRenderer.invoke('pomodoro:switchMode')
   },
   weather: {
     get: () => ipcRenderer.invoke('weather:get'),
@@ -93,7 +94,9 @@ contextBridge.exposeInMainWorld('api', {
   setDockHidden: (on) => ipcRenderer.invoke('app:setDockHidden', on),
   relaunchTray: () => ipcRenderer.invoke('app:relaunchTray'),
   clipboard: {
-    readImage: (p) => ipcRenderer.invoke('clipboard:readImage', p)
+    readImage: (p) => ipcRenderer.invoke('clipboard:readImage', p),
+    writeImage: (dataUrl) => ipcRenderer.invoke('clipboard:writeImage', dataUrl),
+    writeText: (text) => ipcRenderer.invoke('clipboard:writeText', text)
   },
   window: {
     close: () => ipcRenderer.invoke('win:close'),
@@ -119,6 +122,7 @@ contextBridge.exposeInMainWorld('api', {
     // run a menu command the way the menu bar does (test builds only —
     // the handler exists only when TODOMENU_TEST is set)
     testCommand: (cmd) => ipcRenderer.invoke('test:command', cmd),
+    testClipboard: () => ipcRenderer.invoke('test:clipboard'),
     open: () => ipcRenderer.invoke('focus:open'),
     close: () => ipcRenderer.invoke('focus:close'),
     isOpen: () => ipcRenderer.invoke('focus:isOpen'),

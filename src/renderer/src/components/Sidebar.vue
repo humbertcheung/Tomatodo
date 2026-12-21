@@ -1,11 +1,11 @@
 <script setup>
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
-import { state, openView, switchMode, createNote, pomoStart, pomoPause, pomoReset, askConfirm, deleteNote, openFocus, noteDisplayName } from '../store'
+import { state, openView, switchMode, createNote, pomoStart, pomoPause, pomoReset, pomoSwitchMode, askConfirm, deleteNote, openFocus, noteDisplayName } from '../store'
 import { t } from '../i18n'
 import { previewHtml } from '../lib/preview'
 import {
   Sun, Star, CalendarDays, CircleDashed, LayoutList, CheckCircle2,
-  StickyNote, ListChecks, Settings2, Search, Play, Pause, RotateCcw, Pin, Plus, Maximize2
+  StickyNote, ListChecks, Settings2, Search, Play, Pause, RotateCcw, Coffee, Pin, Plus, Maximize2
 } from 'lucide-vue-next'
 
 defineProps({ overlay: { type: Boolean, default: false } })
@@ -198,6 +198,9 @@ function togglePomo() {
             </button>
             <button class="icon-btn pomo-btn" :aria-label="t('pomo.reset')" @click="pomoReset()">
               <RotateCcw :size="14" />
+            </button>
+            <button class="icon-btn pomo-btn" :aria-label="t('pomo.switchModeHint')" :title="t('pomo.switchModeHint')" @click="pomoSwitchMode()">
+              <Coffee :size="14" />
             </button>
           </div>
         </div>

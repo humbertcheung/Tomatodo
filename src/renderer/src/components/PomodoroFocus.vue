@@ -37,6 +37,10 @@ async function toggleRun() {
 async function resetPomo() {
   Object.assign(pomo, await window.api.pomodoro.reset())
 }
+/** switch the phase by hand — 专注 ↔ 休息 */
+async function switchMode() {
+  Object.assign(pomo, await window.api.pomodoro.switchMode())
+}
 function exitFocus() {
   window.api.focus.close()
 }
@@ -111,9 +115,14 @@ onBeforeUnmount(() => {
       <!-- right: stats + controls -->
       <div class="right-col">
         <div class="mode-line">
-          <span class="mode-chip" :class="{ run: pomo.running }">
+          <!-- the chip switches the phase by hand -->
+          <button
+            class="mode-chip" :class="{ run: pomo.running }"
+            :title="t('pomo.switchModeHint')" :aria-label="t('pomo.switchModeHint')"
+            @click="switchMode"
+          >
             {{ pomo.mode === 'work' ? t('focus.work') : t('focus.break') }}
-          </span>
+          </button>
           <span class="sessions">{{ t('focus.sessions', { n: pomo.sessionsToday }) }}</span>
         </div>
 
@@ -255,7 +264,13 @@ onBeforeUnmount(() => {
   border-radius: var(--r-full);
   padding: 2px 9px;
   flex-shrink: 0;
+  /* it is a button now — the switch between 专注 and 休息 */
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all var(--t-fast);
 }
+.mode-chip:hover { filter: brightness(0.94); box-shadow: 0 0 0 3px var(--focus-chip-bg); }
 .mode-chip.run { animation: chipGlow 2s ease-in-out infinite; }
 @keyframes chipGlow {
   0%, 100% { box-shadow: 0 0 0 0 rgba(229,72,77,0.25); }
