@@ -2,8 +2,9 @@
 import { ref, onMounted, computed } from 'vue'
 import { state, setSetting, toast, askConfirm, refreshTasks, refreshNotes, setQuickModule } from '../store'
 import { t } from '../i18n'
-import { X, Palette, SlidersHorizontal, PanelTop, BellRing, Database, Info, Download, Image, Timer, ListChecks, CloudSun, Archive, FolderOpen, Upload, StickyNote, Mic, Volume2, AudioLines } from 'lucide-vue-next'
+import { X, Palette, SlidersHorizontal, PanelTop, BellRing, Database, Info, Download, Image, Timer, ListChecks, CloudSun, Archive, FolderOpen, Upload, StickyNote, Mic, Volume2, AudioLines, Play } from 'lucide-vue-next'
 import { speech, refreshSpeechStatus, speakPreview, speechErrorMessage } from '../lib/speech'
+import { playSound, unlockAudio, SOUND_IDS } from '../lib/sound'
 
 const emit = defineEmits(['close'])
 // injected from package.json at build time — always matches the app version
@@ -33,6 +34,12 @@ function onDrop(e, toIdx) {
   toast(t('settings.saved'))
 }
 const aboutLogo = ref(null)
+
+/** let the user hear a sound before choosing it */
+function previewSound(id) {
+  unlockAudio()
+  playSound(id || 'bubble')
+}
 
 onMounted(async () => {
   loginItem.value = await window.api.getLoginItem()
@@ -309,6 +316,7 @@ const tabs = [
   { id: 'speech', icon: AudioLines, label: () => t('settings.speech') },
   { id: 'tray', icon: PanelTop, label: () => t('settings.tray') },
   { id: 'pomo', icon: Timer, label: () => t('settings.pomo') },
+  { id: 'sounds', icon: Volume2, label: () => t('settings.sounds') },
   { id: 'weather', icon: CloudSun, label: () => t('settings.weather') },
   { id: 'notifications', icon: BellRing, label: () => t('settings.notifications') },
   { id: 'data', icon: Database, label: () => t('settings.data') },
@@ -628,6 +636,46 @@ const bgPreview = computed(() => {
                 <span class="switch-label">{{ t('pomo.coexist') }}</span>
               </label>
               <div class="set-hint full">{{ t('pomo.coexistHint') }}</div>
+            </template>
+
+            <!-- sounds: the pomodoro chimes -->
+            <template v-if="tab === 'sounds'">
+              <label class="switch" :title="t('sound.hint')">
+                <input type="checkbox" :checked="state.settings.pomoSound !== false" @change="setSetting('pomoSound', $event.target.checked)" />
+                <span class="switch-track"><span class="switch-knob"></span></span>
+                <span class="switch-label">{{ t('sound.on') }}</span>
+              </label>
+              <div class="set-hint full">{{ t('sound.hint') }}</div>
+
+              <div class="set-section-title">{{ t('sound.workEnd') }}</div>
+              <div class="set-row wrap">
+                <label class="sound-label">{{ t('sound.pick') }}</label>
+                <div class="seg">
+                  <button
+                    v-for="id in SOUND_IDS" :key="id"
+                    class="seg-btn" :class="{ on: (state.settings.pomoSoundWork || 'bubble') === id }"
+                    @click="setSetting('pomoSoundWork', id)"
+                  >{{ t('sound.' + id) }}</button>
+                </div>
+                <button class="icon-btn" :aria-label="t('sound.preview')" :title="t('sound.preview')" @click="previewSound(state.settings.pomoSoundWork)">
+                  <Play :size="14" />
+                </button>
+              </div>
+
+              <div class="set-section-title">{{ t('sound.breakEnd') }}</div>
+              <div class="set-row wrap">
+                <label class="sound-label">{{ t('sound.pick') }}</label>
+                <div class="seg">
+                  <button
+                    v-for="id in SOUND_IDS" :key="id"
+                    class="seg-btn" :class="{ on: (state.settings.pomoSoundBreak || 'chime') === id }"
+                    @click="setSetting('pomoSoundBreak', id)"
+                  >{{ t('sound.' + id) }}</button>
+                </div>
+                <button class="icon-btn" :aria-label="t('sound.preview')" :title="t('sound.preview')" @click="previewSound(state.settings.pomoSoundBreak)">
+                  <Play :size="14" />
+                </button>
+              </div>
             </template>
 
             <!-- weather -->

@@ -8,6 +8,7 @@ import './style/note-markdown.css'
 import 'katex/dist/katex.min.css'
 import { initStore, state, switchMode, openView } from './store'
 import { initSpeech, speech } from './lib/speech'
+import { playSound, unlockAudio } from './lib/sound'
 
 const app = createApp(App)
 app.config.errorHandler = (err, _inst, info) => {
@@ -39,6 +40,13 @@ window.__todoDebug = {
   openView,
   // dictation / read-aloud state (for the probes)
   speech,
+  // the pomodoro sounds (for the probes)
+  playSound,
+  unlockAudio,
+  async soundState() {
+    const m = await import('./lib/sound')
+    return m.soundContextState()
+  },
   async startFocus() {
     const m = await import('./store')
     await m.pomoStart()

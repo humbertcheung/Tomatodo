@@ -195,6 +195,17 @@ const messages = {
       coexist: '允许极简模式与主窗口共存',
       coexistHint: '极简模式是一个独立的迷你窗口（尺寸锁定），只显示番茄钟。默认不共存：极简模式独占屏幕，需要主窗口时会先关闭极简窗口再打开主窗口。打开这个开关后两者可以同时存在，触发主窗口功能时主窗口会置顶显示。'
     },
+    sound: {
+      on: '番茄钟结束时播放提示音',
+      hint: '专注结束和休息结束可以各用一种声音；系统通知会静音，避免两个声音叠在一起。',
+      workEnd: '专注结束时',
+      breakEnd: '休息结束时',
+      pick: '提示音',
+      preview: '试听',
+      bubble: '气泡',
+      chime: '铃铛',
+      drop: '水滴'
+    },
     pin: { on: '取消置顶', off: '置顶' },
     wxset: {
       mode: '定位方式',
@@ -249,6 +260,7 @@ const messages = {
       quickModules: '显示哪些模块',
       sectionOrderHint: '拖动卡片可调整快速记录窗口中两个模块的显示顺序，改完立即生效',
       pomo: '番茄钟',
+      sounds: '提示音',
       weather: '天气',
       data: '数据',
       about: '关于',
@@ -527,6 +539,17 @@ const messages = {
       coexist: 'Let the minimal mode and the main window coexist',
       coexistHint: 'The minimal mode is a separate mini window (size locked) that shows the pomodoro only. Off by default: the minimal mode owns the screen and is closed before the main window opens. Turn this on to let both live side by side — a main-window action then raises the main window in front.'
     },
+    sound: {
+      on: 'Play a sound when a pomodoro phase ends',
+      hint: 'The focus end and the break end can each have their own sound; the system notification stays silent so the two never overlap.',
+      workEnd: 'When the focus ends',
+      breakEnd: 'When the break ends',
+      pick: 'Sound',
+      preview: 'Preview',
+      bubble: 'Bubble',
+      chime: 'Chime',
+      drop: 'Drop'
+    },
     pin: { on: 'Unpin', off: 'Pin' },
     wxset: {
       mode: 'Location',
@@ -566,7 +589,7 @@ const messages = {
     },
     settings: {
       title: 'Settings', general: 'General', appearance: 'Appearance', wallpaper: 'Wallpaper', tray: 'Menu Bar',
-      notifications: 'Notifications', pomo: 'Pomodoro', weather: 'Weather', sectionOrder: 'Quick panel section order', quickModules: 'Visible modules', sectionOrderHint: 'Drag the cards to reorder the two sections of the quick panel — it applies immediately', data: 'Data', about: 'About',
+      notifications: 'Notifications', pomo: 'Pomodoro', sounds: 'Sounds', weather: 'Weather', sectionOrder: 'Quick panel section order', quickModules: 'Visible modules', sectionOrderHint: 'Drag the cards to reorder the two sections of the quick panel — it applies immediately', data: 'Data', about: 'About',
       theme: 'Theme', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
       language: 'Language', langSystem: 'System',
       newTasksOnTop: 'Add new tasks on top', moveStarredToTop: 'Move starred to top',

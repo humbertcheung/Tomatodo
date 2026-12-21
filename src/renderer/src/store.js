@@ -2,6 +2,7 @@
 import { reactive, computed } from 'vue'
 import { t, setLanguage } from './i18n'
 import { describeRecurrence } from '@shared/recurrence'
+import { playSound, unlockAudio } from './lib/sound'
 
 export const state = reactive({
   ready: false,
@@ -48,6 +49,12 @@ export async function initStore() {
   // the minimal card is a window of its own — the main process says when
   // it opens and closes (it may be opened from the tray, too)
   window.api.onFocusState?.((on) => { state.focusMode = !!on })
+  // the phase that ended → its own sound
+  window.api.onPomodoroPhaseEnd?.(({ mode }) => {
+    if (state.settings.pomoSound === false) return
+    const key = mode === 'break' ? 'pomoSoundBreak' : 'pomoSoundWork'
+    playSound(state.settings[key] || 'bubble')
+  })
 }
 
 function applyLanguage() {
@@ -406,6 +413,8 @@ export function dismissToast(id) {
   const i = state.toasts.findIndex((x) => x.id === id)
   if (i >= 0) state.toasts.splice(i, 1)
 }
+
+export { playSound, unlockAudio }
 
 export function playCompleteSound() {
   try {

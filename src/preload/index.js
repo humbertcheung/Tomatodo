@@ -113,6 +113,7 @@ contextBridge.exposeInMainWorld('api', {
   onLanguageChanged: on('lang:changed'),
   onFocusState: on('focus:state'),
   onPomodoroTick: on('pomodoro:tick'),
+  onPomodoroPhaseEnd: on('pomo:phaseEnd'),
   onQuickShow: on('quick:show'),
   onWeatherChanged: on('weather:changed'),
   onQuickSectionOrder: on('quick:sectionOrder'),
@@ -123,6 +124,7 @@ contextBridge.exposeInMainWorld('api', {
     // the handler exists only when TODOMENU_TEST is set)
     testCommand: (cmd) => ipcRenderer.invoke('test:command', cmd),
     testClipboard: () => ipcRenderer.invoke('test:clipboard'),
+    testPhaseEnd: (mode) => ipcRenderer.invoke('test:phaseEnd', mode),
     open: () => ipcRenderer.invoke('focus:open'),
     close: () => ipcRenderer.invoke('focus:close'),
     isOpen: () => ipcRenderer.invoke('focus:isOpen'),

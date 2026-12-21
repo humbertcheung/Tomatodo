@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, onBeforeUnmount, computed, ref, watch } from 'vue'
-import { state, openView, openTask, toggleTaskComplete, updateTask, deleteTask, initStore, toast, dismissToast, askConfirm, pomoStart, pomoPause, togglePin, setSetting, openFocus, exitFocus } from './store'
+import { state, openView, openTask, toggleTaskComplete, updateTask, deleteTask, initStore, toast, dismissToast, askConfirm, pomoStart, pomoPause, togglePin, setSetting, openFocus, exitFocus, unlockAudio } from './store'
 import { t } from './i18n'
 import Sidebar from './components/Sidebar.vue'
 import TaskListView from './components/TaskListView.vue'
@@ -255,6 +255,8 @@ onMounted(async () => {
   // open the note in the sticky popup AND select it in the detail panel
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('resize', onResize)
+  // the audio context stays suspended until the user interacts with the app
+  window.addEventListener('pointerdown', unlockAudio, { once: true })
   onResize()
   tomatoLogo.value = await window.api.iconUrl()
 })

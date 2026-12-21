@@ -220,6 +220,47 @@ try {
   })()`)
   check('nothing was cleared before the confirmation', notCleared.includes('要清空的内容'), notCleared.slice(0, 40))
 
+  /* ---- 3. the sounds ------------------------------------------------- */
+  await evaluate(main, 'window.__todoDebug.state.settingsOpen = true')
+  await pause(700)
+  await evaluate(main, `(() => {
+    const tb = [...document.querySelectorAll('.side-tab')].find((x) => (x.textContent || '').includes('提示音'));
+    if (tb) tb.click();
+    return 1;
+  })()`)
+  await pause(700)
+  const soundPage = await evaluate(main, `(() => ({
+    switchOn: !!document.querySelector('.settings-body .switch'),
+    groups: [...document.querySelectorAll('.settings-body .seg')].map((g) => [...g.querySelectorAll('.seg-btn')].map((b) => b.textContent.trim())),
+    previews: document.querySelectorAll('.settings-body .icon-btn').length
+  }))()`)
+  check('the sounds page has a switch', soundPage.switchOn === true)
+  check('both phases can get their own sound', soundPage.groups.length === 2 && soundPage.groups[0].length === 3,
+    JSON.stringify(soundPage.groups))
+  check('every choice can be previewed', soundPage.previews === 2, `${soundPage.previews} preview buttons`)
+
+  // the choice is remembered
+  const stored = await evaluate(main, `(async () => {
+    const btn = [...document.querySelectorAll('.settings-body .seg')][0].querySelectorAll('.seg-btn')[1];
+    btn.click();
+    await new Promise((r) => setTimeout(r, 600));
+    return window.api.settings.get('pomoSoundWork');
+  })()`)
+  check('the chosen sound is stored', stored === 'chime', String(stored))
+
+  // the phase end reaches the renderer (and the sound plays)
+  const phaseEnd = await evaluate(main, `(async () => {
+    const seen = [];
+    const off = window.api.onPomodoroPhaseEnd((p) => seen.push(p.mode));
+    await window.api.focus.testPhaseEnd('break');
+    await new Promise((r) => setTimeout(r, 700));
+    off();
+    return { seen, sound: await window.__todoDebug.soundState() };
+  })()`)
+  check('the phase end reaches the renderer', phaseEnd.seen.includes('break'), JSON.stringify(phaseEnd.seen))
+  check('the audio is ready to play', phaseEnd.sound?.state === 'running', JSON.stringify(phaseEnd.sound))
+  await evaluate(main, 'window.__todoDebug.state.settingsOpen = false')
+
   const failed = results.filter((r) => !r.ok)
   console.log(`\n${results.length - failed.length}/${results.length} checks passed`)
   process.exitCode = failed.length ? 1 : 0

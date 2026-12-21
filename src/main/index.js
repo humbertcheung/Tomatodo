@@ -12,7 +12,7 @@ import { buildAppMenu } from './menu'
 import { startReminders, stopReminders } from './reminders'
 import { setMiniLang } from '@shared/i18n-mini'
 import { deriveNextOccurrence } from '@shared/recurrence'
-import { getPomodoro, startPomodoro, pausePomodoro, resetPomodoro, restorePomodoro, switchPomodoroMode, setPomodoroTickHook, setPomodoroClickHook } from './pomodoro'
+import { getPomodoro, startPomodoro, pausePomodoro, resetPomodoro, restorePomodoro, switchPomodoroMode, setPomodoroTickHook, setPomodoroClickHook, setPomodoroPhaseEndHook, notifyPhaseEnd } from './pomodoro'
 import { getWeather, invalidateWeatherCache, setWeatherRevealHook } from './weather'
 import { startWidgetServer } from './widget-server.js'
 import { htmlToRtf, htmlToText, rtfToHtml } from '@shared/rtf'
@@ -66,7 +66,9 @@ function createMainWindow() {
     }
   })
   mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
-  mainWindow.once('ready-to-show', () => mainWindow.show())
+  mainWindow.once('ready-to-show', () => { mainWindow.show(); startMenuGuard() })
+  mainWindow.on('show', () => startMenuGuard())
+  mainWindow.on('hide', () => { stopMenuGuard(); stopKeepOnTop() })
   mainWindow.on('close', (e) => {
     // close-to-tray keeps menu bar presence (observed "app icon in Dock / Menu Bar" behavior)
     if (!quitting && db.getSetting('closeToTray', true) && db.getSetting('showTray', true)) {
@@ -2348,6 +2350,64 @@ function createMainWindow() {
 /* ---------- keeping a window on top ---------- */
 
 /**
+ * The menu bar must not push the window down.
+ *
+ * With the Dock icon hidden the app is a MENU BAR APP: it owns no menu bar
+ * of its own, so macOS orders its windows BELOW the windows of the frontmost
+ * regular app. When the auto-hidden menu bar pops up at the top of the
+ * screen, that app is activated — its windows are raised and the Tomatodo
+ * window visibly drops a layer.
+ *
+ * The fix: while the pointer is at the top of the screen (the strip where
+ * the menu bar appears) the window floats, so it stays in front. The moment
+ * the pointer leaves, it goes back to the normal layer — the app stays
+ * click-through and out of the way the rest of the time.
+ */
+let menuGuard = null
+let windowLevel = null   // what the window is set to right now
+let userPinned = false   // the user pinned the window (the 置顶 button)
+
+function setWindowLevel(level) {
+  if (windowLevel === level) return
+  windowLevel = level
+  const w = mainWindow
+  if (!w || w.isDestroyed()) return
+  try {
+    if (level) w.setAlwaysOnTop(true, level)
+    else w.setAlwaysOnTop(false)
+  } catch { /* ignore */ }
+}
+
+function menuGuardTick() {
+  const w = mainWindow
+  if (!w || w.isDestroyed() || !w.isVisible()) { stopMenuGuard(); return }
+  // the user pinned the window → it floats, always
+  if (userPinned) { setWindowLevel('floating'); return }
+  // a regular app owns the menu bar → the reveal changes nothing
+  let menuBarApp = false
+  try { menuBarApp = !!db.getSetting('hideDockIcon', false) } catch { /* ignore */ }
+  if (!menuBarApp) { setWindowLevel(false); return }
+  let near = false
+  try {
+    const p = screen.getCursorScreenPoint()
+    const d = screen.getDisplayMatching(w.getBounds())
+    // the pointer is in the strip where the menu bar slides in
+    near = (p.y - d.bounds.y) <= 10
+  } catch { /* ignore */ }
+  setWindowLevel(near ? 'floating' : false)
+}
+
+function startMenuGuard() {
+  if (menuGuard) return
+  menuGuard = setInterval(menuGuardTick, 250)
+}
+function stopMenuGuard() {
+  if (!menuGuard) return
+  clearInterval(menuGuard)
+  menuGuard = null
+}
+
+/**
  * macOS demotes a background app's floating window: when another app is
  * activated (and that is exactly what happens when the auto-hidden menu bar
  * pops up at the top of the screen) the window drops back to the normal
@@ -2364,6 +2424,7 @@ function keepOnTop() {
     if (!w || w.isDestroyed() || !w.isAlwaysOnTop()) { stopKeepOnTop(); return }
     // in the foreground macOS keeps the level by itself
     if (w.isFocused()) return
+    windowLevel = 'floating'
     try { w.setAlwaysOnTop(true, 'floating') } catch { /* ignore */ }
   }, 1200)
 }
@@ -3124,8 +3185,10 @@ function registerIpc() {
   h('win:toggleAlwaysOnTop', () => {
     if (!mainWindow) return false
     const on = !mainWindow.isAlwaysOnTop()
+    userPinned = on
+    windowLevel = on ? 'floating' : false
     mainWindow.setAlwaysOnTop(on, 'floating')
-    if (on) keepOnTop(); else stopKeepOnTop()
+    if (on) { keepOnTop(); startMenuGuard() } else { stopKeepOnTop(); setWindowLevel(false) }
     return mainWindow.isAlwaysOnTop()
   })
   /* ---------- the pomodoro minimal mode (its own window) ---------- */
@@ -3147,6 +3210,8 @@ function registerIpc() {
   // cannot press a native accelerator)
   if (process.env.TODOMENU_TEST) {
     h('test:command', (cmd) => { sendCommand(cmd); return true })
+    // let a probe end a phase without waiting for the clock
+    h('test:phaseEnd', (mode) => { broadcast('pomo:phaseEnd', { mode: mode || 'work' }); return true })
     // what does the clipboard carry right now?
     h('test:clipboard', () => {
       try {
@@ -3250,6 +3315,8 @@ app.whenReady().then(() => {
   restorePomodoro()
   setPomodoroTickHook(() => updateTrayTitle())
   setPomodoroClickHook(() => revealMainWindow())
+  // the phase that ended → the renderer plays its sound
+  setPomodoroPhaseEndHook((mode) => { broadcast('pomo:phaseEnd', { mode }) })
   setWeatherRevealHook(() => revealMainWindow())
   updateBadge()
 

@@ -35,6 +35,13 @@ export function setPomodoroTickHook(fn) { tickHook = fn }
 // card is a pomodoro surface — a system notification belongs to the app)
 let clickHook = null
 export function setPomodoroClickHook(fn) { clickHook = fn }
+// the phase that ended — the renderer plays the sound for it
+let phaseEndHook = null
+export function setPomodoroPhaseEndHook(fn) { phaseEndHook = fn }
+/** tell the renderer that a phase ended */
+export function notifyPhaseEnd(mode) {
+  if (phaseEndHook) { try { phaseEndHook(mode) } catch { /* ignore */ } }
+}
 
 function broadcast() {
   for (const w of BrowserWindow.getAllWindows()) {
@@ -64,6 +71,8 @@ function tick() {
 function phaseComplete() {
   stopTimer()
   const finishedWork = state.mode === 'work'
+  // the phase that just ended — the renderer plays ITS sound
+  notifyPhaseEnd(finishedWork ? 'work' : 'break')
   if (finishedWork) {
     rollDayKey()
     state.sessionsToday += 1
@@ -79,7 +88,10 @@ function phaseComplete() {
 
 function notify(title, body) {
   try {
-    const n = new Notification({ title, body, silent: getSetting('playSound', true) ? false : false })
+    // our own sound plays instead of the system one — the notification is
+    // silent then (two sounds would be worse than one)
+    const own = !!getSetting('pomoSound', true)
+    const n = new Notification({ title, body, silent: own })
     n.on('click', () => { if (clickHook) { try { clickHook() } catch { /* ignore */ } } })
     n.show()
   } catch { /* notifications unavailable */ }
