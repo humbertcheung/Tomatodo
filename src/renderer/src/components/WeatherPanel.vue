@@ -115,7 +115,9 @@ function renderChart() {
   const seriesList = []
   if (!s.single) {
     seriesList.push({
-      name: '最高温', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6.5,
+      // smoothMonotone 'x': the curve never swings above the warmest or
+      // below the coldest point — nothing can leave the axis
+      name: '最高温', type: 'line', smooth: true, smoothMonotone: 'x', symbol: 'circle', symbolSize: 6.5,
       data: s.points.map((p) => p.max),
       z: 3,
       lineStyle: { color: '#ffd166', width: 2.6 }, itemStyle: { color: '#ffd166' }, clip: false,
@@ -126,7 +128,7 @@ function renderChart() {
       labelLayout: { hideOverlap: true }
     })
     seriesList.push({
-      name: '最低温', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6.5,
+      name: '最低温', type: 'line', smooth: true, smoothMonotone: 'x', symbol: 'circle', symbolSize: 6.5,
       data: s.points.map((p) => p.min),
       z: 3,
       lineStyle: { color: '#4cc9ff', width: 2.6 }, itemStyle: { color: '#4cc9ff' }, clip: false,
@@ -137,7 +139,7 @@ function renderChart() {
     })
   } else {
     seriesList.push({
-      name: '气温', type: 'line', smooth: true,
+      name: '气温', type: 'line', smooth: true, smoothMonotone: 'x',
       symbol: 'circle', symbolSize: 6.5,
       data: s.points.map((p) => p.max),
       z: 3,
@@ -193,9 +195,16 @@ function renderChart() {
     },
     xAxis: { type: 'category', data: x, boundaryGap: !s.single, ...axis },
     yAxis: [
-      // the scale always starts at -5 °C — the bottom of the plot (where the
-      // axis line is) is the same in summer and in winter
-      { type: 'value', show: false, min: -5, max: (v) => Math.ceil(v.max + 3) },
+      // The scale follows the DATA: two degrees of room below the coldest
+      // point, three above the warmest. Nothing may stick out of the plot —
+      // the line (and its smooth overshoot) always stays inside the axis,
+      // and the plot is used to the full height in summer and in winter.
+      // (v is the extent of the series: {min, max})
+      {
+        type: 'value', show: false,
+        min: (v) => Math.floor(v.min - 2),
+        max: (v) => Math.ceil(v.max + 3)
+      },
       // The rain shares the WHOLE plot with the temperature: 0 % stands on
       // the axis line, 100 % at the top of the plot — the same two extremes
       // as the line. (Rain from the top is the other way round: 0 % at the

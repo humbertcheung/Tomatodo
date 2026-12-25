@@ -1,7 +1,7 @@
 {
   "name": "todo-menubar",
   "productName": "Tomatodo",
-  "version": "2.6.7",
+  "version": "2.6.8",
   "description": "A local to-do app inspired by Microsoft To Do's feature set, with a first-class macOS menu bar (tray) experience",
   "main": "out/main/index.js",
   "author": "humbertcheung",
@@ -24,6 +24,7 @@
     "test:markdown-live": "node scripts/test-markdown-live.mjs",
     "test:focus": "node scripts/test-focus.mjs",
     "test:notes": "node scripts/test-notes.mjs",
+    "test:weather-axis": "node scripts/test-weather-axis.mjs",
     "install:mac": "sh scripts/install-mac.sh"
   },
   "devDependencies": {
