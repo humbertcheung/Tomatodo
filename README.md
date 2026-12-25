@@ -104,47 +104,47 @@ Tomatodo 是一个面向个人日常的待办与便签桌面应用：待办、�
 
 每条便签一个 RTF 文档，颜色穿插、置顶分组、卡片墙 + 独立便签弹窗。
 
-![便签](https://raw.githubusercontent.com/humbertcheung/Tomatodo/main/docs/screenshot-notes.png)
+![便签](https://cdn.jsdelivr.net/gh/humbertcheung/Tomatodo@main/docs/screenshot-notes.png)
 
 ### 便签里的 Markdown 与公式
 
 打字即转换：`# ` 标题、`- ` 列表、`- [ ] ` 任务清单、`> ` 引用、` ``` ` 代码块、`$$…$$` 公式。预览里公式也是公式的样子。
 
-![便签 Markdown](https://raw.githubusercontent.com/humbertcheung/Tomatodo/main/docs/screenshot-note-markdown.png)
+![便签 Markdown](https://cdn.jsdelivr.net/gh/humbertcheung/Tomatodo@main/docs/screenshot-note-markdown.png)
 
 ### 语音输入与朗读（讯飞）
 
 凭据自己填（设置 → 语音），只存在本机；便签与快速记录都能说话成文字，也能把选中的文字念出来。
 
-![语音设置](https://raw.githubusercontent.com/humbertcheung/Tomatodo/main/docs/screenshot-speech.png)
+![语音设置](https://cdn.jsdelivr.net/gh/humbertcheung/Tomatodo@main/docs/screenshot-speech.png)
 
 ### 菜单栏快速记录
 
 免切窗口随手记：标题栏里直接启停番茄钟，行内展开看详情，勾选圆圈直接完成，输入框旁的麦克风直接说话成文字。
 
-![快速记录](https://raw.githubusercontent.com/humbertcheung/Tomatodo/main/docs/screenshot-quick.png)
+![快速记录](https://cdn.jsdelivr.net/gh/humbertcheung/Tomatodo@main/docs/screenshot-quick.png)
 
 ### 桌面小组件
 
 今日待办 / 已计划 / 便签三块组件，实时数据 + 可勾选 + 深链回 App。
 
-![桌面小组件](https://raw.githubusercontent.com/humbertcheung/Tomatodo/main/docs/screenshot-widget.png)
+![桌面小组件](https://cdn.jsdelivr.net/gh/humbertcheung/Tomatodo@main/docs/screenshot-widget.png)
 
 ### 极简番茄卡片
 
 启动番茄钟后的极简模式是**自己的窗口**：320×140，尺寸锁死（最小 = 最大，不能拖大拖小），里面只有番茄里的倒计时、专注胶囊、阶段进度条与三个圆形按钮 —— 没有侧边栏、没有搜索、没有设置，那些都回主窗口做。
 
-![极简番茄卡片](https://raw.githubusercontent.com/humbertcheung/Tomatodo/main/docs/screenshot-pomodoro.png)
+![极简番茄卡片](https://cdn.jsdelivr.net/gh/humbertcheung/Tomatodo@main/docs/screenshot-pomodoro.png)
 
 ### 定时备份与恢复
 
 设置 → 数据：开关、频次（每天 / 工作日 / 每周一）、时间一目了然，还能整包恢复。
 
-![定时备份](https://raw.githubusercontent.com/humbertcheung/Tomatodo/main/docs/screenshot-backup.png)
+![定时备份](https://cdn.jsdelivr.net/gh/humbertcheung/Tomatodo@main/docs/screenshot-backup.png)
 
 ### 赛博朋克深色
 
-![深色模式](https://raw.githubusercontent.com/humbertcheung/Tomatodo/main/docs/screenshot-dark.png)
+![深色模式](https://cdn.jsdelivr.net/gh/humbertcheung/Tomatodo@main/docs/screenshot-dark.png)
 
 ## 项目结构
 
