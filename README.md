@@ -98,7 +98,7 @@ Tomatodo 是一个面向个人日常的待办与便签桌面应用：待办、�
 温度曲线按 3 小时采样，点、标签、柱与横轴完全对齐；天气图标按当前天气动画。
 降雨柱和温度线共用同一条坐标轴（0% 立在轴线上）；温度数字装在比卡片略深的小标签里（高温琥珀、低温浅蓝），降雨百分比写在柱脚。
 
-![我的一天](https://raw.githubusercontent.com/humbertcheung/Tomatodo/main/docs/screenshot-myday.png)
+![我的一天](https://cdn.jsdelivr.net/gh/humbertcheung/Tomatodo@main/docs/screenshot-myday.png)
 
 ### 便签墙
 
